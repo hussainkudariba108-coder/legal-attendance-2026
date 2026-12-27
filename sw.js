@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legal-attendance-v1';
+const CACHE_NAME = 'legal-attendance-v2';
 const ASSETS = [
   './',
   './index.html',
