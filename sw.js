@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legal-attendance-v2';
+const CACHE_NAME = 'legal-attendance-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -27,9 +27,17 @@ self.addEventListener('fetch', (event) => {
   if (event.request.url.includes('script.google.com')) {
     return;
   }
+
+  // للإنترنت أولاً: حتى أي تحديث جديد بـ GitHub يظهر فوراً بدون تعليق
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).catch(() => caches.match('./index.html'));
-    })
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && event.request.method === 'GET') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
   );
 });
