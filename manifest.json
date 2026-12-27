@@ -1,0 +1,11 @@
+{
+  "name": "حضور طلبة قسم تقنيات الإدارة القانونية",
+  "short_name": "الحضور القانوني",
+  "description": "نظام تسجيل حضور وغياب طلبة قسم تقنيات الإدارة القانونية - مسار بولونيا",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e3a8a",
+  "lang": "ar",
+  "dir": "rtl"
+}
