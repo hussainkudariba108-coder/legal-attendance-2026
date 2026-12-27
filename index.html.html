@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حضور طلبة قسم تقنيات الإدارة القانونية — متوافق مع Google Sheets</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; }
+    .tab-btn.active { background: #1e3a8a; color: #fff; box-shadow: 0 4px 12px rgba(30,58,138,.25); }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-err { background: #fee2e2; color: #991b1b; }
+    .glass-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 10px rgba(15,23,42,.04); }
+    @media print { .no-print { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+
+  <!-- Header -->
+  <header class="bg-gradient-to-l from-slate-900 via-blue-950 to-indigo-900 text-white shadow-lg no-print">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl md:text-2xl font-extrabold flex items-center gap-2">
+          <span>⚖️</span> حضور طلبة قسم تقنيات الإدارة القانونية
+        </h1>
+        <p class="text-xs md:text-sm text-blue-200 mt-0.5">
+          مسار بولونيا (2026–2027) • مرتبط بسجل الإكسل / Google Sheets عبر ورقة <code>ردود_الرابط</code> • يعمل بدون إنترنت
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="onlineBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
+        </span>
+        <button onclick="exportPendingCSV()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 transition">
+          ⬇️ تصدير CSV لردود_الرابط
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 pb-3 flex flex-wrap gap-2">
+      <button onclick="switchTab('scan')" id="tab-scan" class="tab-btn active px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
+        📱 التسجيل والباركود
+      </button>
+      <button onclick="switchTab('monthly')" id="tab-monthly" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
+        📊 السجل الشهري
+      </button>
+      <button onclick="switchTab('students')" id="tab-students" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
+        👥 قاعدة الطلبة (<span id="studentsCountTab">0</span>)
+      </button>
+      <button onclick="switchTab('sync')" id="tab-sync" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
+        🔄 المزامنة وكود Google Sheets
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 mt-5 space-y-5">
+
+    <!-- ==================== TAB 1: SCAN & BARCODE ==================== -->
+    <section id="view-scan" class="space-y-5">
+
+      <!-- Active Session Settings -->
+      <div class="glass-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <h2 class="text-base md:text-lg font-extrabold text-blue-950 flex items-center gap-2">
+            <span>⚙️</span> إعدادات الجلسة الفعالة — قسم تقنيات الإدارة القانونية
+          </h2>
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">🟢 فعال الآن</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">نظام الدراسة</label>
+            <select id="selSystem" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="مسار بولونيا (2026-2027)">مسار بولونيا (4 أشهر / 15 أسبوع)</option>
+              <option value="النظام الفصلي">النظام الفصلي (4 أشهر)</option>
+              <option value="النظام السنوي">النظام السنوي (8 أشهر)</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-2 lg:col-span-1">
+            <label class="block text-xs font-bold text-slate-600 mb-1">المادة الدراسية (كود الورقة بالإكسل)</label>
+            <div class="flex gap-1">
+              <select id="selSubject" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none"></select>
+              <button onclick="addSubject()" title="إضافة مادة" class="px-2.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">➕</button>
+              <button onclick="editSubject()" title="تعديل" class="px-2.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">✏️</button>
+              <button onclick="deleteSubject()" title="حذف" class="px-2.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700">🗑️</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الشعبة</label>
+            <select id="selSection" onchange="updateSessionBanner(); processBarcodes();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="شعبة أ">شعبة أ</option>
+              <option value="شعبة ب">شعبة ب</option>
+              <option value="شعبة ج">شعبة ج</option>
+              <option value="شعبة د">شعبة د</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">نوع الدراسة</label>
+            <select id="selStudyType" onchange="updateSessionBanner(); processBarcodes();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="صباحي">صباحي</option>
+              <option value="مسائي">مسائي</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الشهر (يطابق الإكسل)</label>
+            <select id="selMonth" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="الشهر الأول">الشهر الأول</option>
+              <option value="الشهر الثاني">الشهر الثاني</option>
+              <option value="الشهر الثالث">الشهر الثالث</option>
+              <option value="الشهر الرابع">الشهر الرابع</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الأسبوع / المحاضرة (يطابق أ1/م1..أ4/م4)</label>
+            <select id="selWeek" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="أ1/م1">الأسبوع الأول / محاضرة 1 (أ1/م1)</option>
+              <option value="أ2/م2">الأسبوع الثاني / محاضرة 2 (أ2/م2)</option>
+              <option value="أ3/م3">الأسبوع الثالث / محاضرة 3 (أ3/م3)</option>
+              <option value="أ4/م4">الأسبوع الرابع / محاضرة 4 (أ4/م4)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">تفصيل المحاضرة</label>
+            <select id="selLecture" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="محاضرة 1">محاضرة 1</option>
+              <option value="محاضرة 2">محاضرة 2</option>
+              <option value="محاضرة 3">محاضرة 3</option>
+              <option value="محاضرة 4">محاضرة 4</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">عدد الساعات</label>
+            <select id="selHours" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="1">1 ساعة</option>
+              <option value="2" selected>2 ساعة</option>
+              <option value="3">3 ساعات</option>
+              <option value="4">4 ساعات</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Active Session Summary Bar -->
+        <div class="mt-4 p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2">
+          <div id="sessionBanner" class="text-xs md:text-sm font-bold text-blue-950"></div>
+          <span id="sessionStatusText" class="text-xs font-bold px-2.5 py-1 rounded-full bg-white text-blue-900 border border-blue-200">
+            🟢 جلسة فعالة — جاهز لإدخال الباركودات
+          </span>
+        </div>
+      </div>
+
+      <!-- Unified Barcode Input -->
+      <div class="glass-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <label for="barcodeInput" class="text-sm md:text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <span>⬇️</span> الصق هنا باركود (حقل إدخال موحد)
+          </label>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">🟢 فعال</span>
+        </div>
+
+        <textarea id="barcodeInput" rows="4" oninput="processBarcodes()"
+          placeholder="الصق باركودات الطلبة هنا (كل كود بسطر أو مفصولة بمسافة)&#10;أو اكتب الكود ثم اضغط Enter&#10;مثال: 1990100"
+          class="w-full rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200 p-3.5 text-sm md:text-base font-mono outline-none transition"></textarea>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-extrabold text-blue-900">
+            <span id="enteredCodesCount">0</span> كود مدخل
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="toggleCamera()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs md:text-sm font-bold flex items-center gap-1.5 shadow-sm transition">
+              📷 فتح الكاميرا للمسح
+            </button>
+            <button onclick="saveSession()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs md:text-sm font-bold flex items-center gap-1.5 shadow-sm transition">
+              💾 حفظ المحاضرة تلقائياً
+            </button>
+            <button onclick="clearInput()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs md:text-sm font-bold flex items-center gap-1.5 transition">
+              🧹 مسح الحقل
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Camera Scanner Box -->
+        <div id="cameraBox" class="hidden mt-4 p-4 rounded-xl bg-slate-900 text-white text-center space-y-2">
+          <video id="cameraVideo" class="mx-auto max-h-60 rounded-lg border border-slate-700" autoplay playsinline></video>
+          <p class="text-xs text-slate-300">وجّه الكاميرا نحو باركود الطالب — في حال عدم دعم المتصفح لـ BarcodeDetector استخدم قارئ الباركود السلكي/اللاسلكي مباشرة في الحقل أعلاه.</p>
+          <button onclick="stopCamera()" class="px-3 py-1 rounded-lg bg-rose-600 text-xs font-bold">إغلاق الكاميرا</button>
+        </div>
+      </div>
+
+      <!-- Smart Name Reader & Section Protection -->
+      <div class="glass-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <h3 class="text-base md:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <span>🔍</span> قارئ الأسماء والحماية الذكية للشعب
+          </h3>
+          <div class="flex flex-wrap gap-2 text-xs font-bold">
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800"><span id="statTotal">0</span> طالب</span>
+            <span class="px-2.5 py-1 rounded-full badge-ok">✅ <span id="statMatch">0</span> مطابق</span>
+            <span class="px-2.5 py-1 rounded-full badge-warn">⚠️ <span id="statMismatch">0</span> مخالف</span>
+            <span class="px-2.5 py-1 rounded-full badge-err">⚠️ <span id="statUnknown">0</span> غير مسجل</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-blue-950 text-white text-xs">
+                <th class="p-2.5 border border-blue-900">ت</th>
+                <th class="p-2.5 border border-blue-900">باركود الطالب</th>
+                <th class="p-2.5 border border-blue-900 text-right">اسم الطالب الرباعي</th>
+                <th class="p-2.5 border border-blue-900">الشعبة / الدراسة</th>
+                <th class="p-2.5 border border-blue-900">حالة المطابقة</th>
+              </tr>
+            </thead>
+            <tbody id="previewTableBody">
+              <tr>
+                <td colspan="5" class="p-6 text-center text-slate-400 font-semibold">
+                  الصق باركودات الطلبة أو امسحها بالكاميرا لعرض الأسماء وحالة المطابقة فوراً
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MONTHLY LOG ==================== -->
+    <section id="view-monthly" class="hidden space-y-4">
+      <div class="glass-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <h2 class="text-lg font-extrabold text-blue-950">📊 السجل الشهري والجلسات المحفوظة</h2>
+          <div class="flex gap-2">
+            <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold">🖨️ طباعة</button>
+            <button onclick="clearAllSessions()" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold hover:bg-rose-200">🗑️ مسح السجل المحلي</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-xs md:text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="p-2 border border-slate-700">ت</th>
+                <th class="p-2 border border-slate-700">الطابع الزمني</th>
+                <th class="p-2 border border-slate-700">رقم الطالب / الباركود</th>
+                <th class="p-2 border border-slate-700">اسم الطالب</th>
+                <th class="p-2 border border-slate-700">المادة (كود الإكسل)</th>
+                <th class="p-2 border border-slate-700">الشهر</th>
+                <th class="p-2 border border-slate-700">الأسبوع/المحاضرة</th>
+                <th class="p-2 border border-slate-700">الساعات</th>
+                <th class="p-2 border border-slate-700">حالة المزامنة</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: STUDENTS DB ==================== -->
+    <section id="view-students" class="hidden space-y-4">
+      <div class="glass-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <h2 class="text-lg font-extrabold text-blue-950">👥 قاعدة بيانات طلبة قسم تقنيات الإدارة القانونية</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="file" id="importStudentsFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="importStudentsFromFile(event)" />
+            <button onclick="document.getElementById('importStudentsFile').click()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+              📥 استيراد من ملف Excel / CSV
+            </button>
+            <button onclick="downloadStudentsTemplate()" class="px-3 py-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-900 text-xs font-bold transition">
+              📄 تحميل قالب CSV
+            </button>
+            <button onclick="resetDemoStudents()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-bold">↺ تحميل بيانات تجريبية</button>
+          </div>
+        </div>
+        <div id="importStatus" class="hidden p-3 rounded-xl text-xs md:text-sm font-bold"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
+          <input id="stBarcode" type="text" placeholder="باركود الطالب (مثال: 1990100)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+          <input id="stName" type="text" placeholder="اسم الطالب الرباعي" class="md:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+          <select id="stSection" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none">
+            <option value="شعبة أ">شعبة أ</option>
+            <option value="شعبة ب">شعبة ب</option>
+            <option value="شعبة ج">شعبة ج</option>
+            <option value="شعبة د">شعبة د</option>
+          </select>
+          <select id="stStudy" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none">
+            <option value="صباحي">صباحي</option>
+            <option value="مسائي">مسائي</option>
+          </select>
+        </div>
+        <button onclick="addStudent()" class="px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold">➕ إضافة طالب للقاعدة المحلية</button>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs md:text-sm border-collapse">
+            <thead>
+              <tr class="bg-blue-950 text-white">
+                <th class="p-2 border border-blue-900">ت</th>
+                <th class="p-2 border border-blue-900">رقم الطالب / الباركود</th>
+                <th class="p-2 border border-blue-900 text-right">اسم الطالب الرباعي</th>
+                <th class="p-2 border border-blue-900">الشعبة</th>
+                <th class="p-2 border border-blue-900">الدراسة</th>
+                <th class="p-2 border border-blue-900">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="studentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SYNC & GOOGLE SHEETS ==================== -->
+    <section id="view-sync" class="hidden space-y-4">
+      <div class="glass-card p-5 space-y-4">
+        <h2 class="text-lg font-extrabold text-blue-950">🔄 المزامنة التلقائية مع Google Sheets (`ردود_الرابط`)</h2>
+        <ol class="text-sm text-slate-700 list-decimal list-inside space-y-1.5 leading-relaxed">
+          <li>ارفع ملف الإكسل (<strong>v6</strong>) إلى <strong>Google Drive</strong> وافتحه ثم اختر <strong>File &gt; Save as Google Sheets</strong>.</li>
+          <li>من داخل Google Sheets افتح <strong>Extensions &gt; Apps Script</strong>، امسح الكود القديم والصق الكود أدناه.</li>
+          <li>اضغط <strong>Deploy &gt; New deployment &gt; Web app</strong>، اجعل <strong>Execute as: Me</strong> و<strong>Who has access: Anyone</strong>، ثم انسخ الرابط (<code>/exec</code>).</li>
+          <li>الصق الرابط في الحقل أدناه واضغط <strong>حفظ رابط المزامنة</strong> — بعدها كل حفظ يرسل الغيابات تلقائياً إلى ورقة <code>ردود_الرابط</code> وتتوزع بمعادلات <code>SUMIFS</code> داخل أوراق <code>المادة_1..المادة_7</code> فوراً.</li>
+        </ol>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-slate-700">رابط Google Apps Script Web App (URL):</label>
+          <input id="scriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/XXXXXXXX/exec"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="saveSyncUrl()" class="px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold">💾 حفظ رابط المزامنة</button>
+          <button onclick="syncNow()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">🔄 مزامنة السجلات غير المرسلة الآن</button>
+          <button onclick="exportPendingCSV()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">⬇️ تحميل CSV جاهز للّصق</button>
+        </div>
+
+        <div id="syncMsg" class="text-sm font-bold text-blue-900"></div>
+
+        <!-- Ready-to-copy Apps Script code -->
+        <div class="mt-4 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز (قسم تقنيات الإدارة القانونية):</span>
+            <button onclick="copyScript()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold">📋 نسخ الكود</button>
+          </div>
+          <pre id="appsScriptCode" class="overflow-x-auto leading-relaxed font-mono text-[11px]" dir="ltr">function doPost(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('ردود_الرابط');
+    if (!sheet) {
+      sheet = ss.insertSheet('ردود_الرابط');
+      sheet.appendRow([
+        'الطابع الزمني',
+        'رقم الطالب / الباركود',
+        'اسم المادة',
+        'الشهر',
+        'المحاضرة / الأسبوع',
+        'ساعات الغياب',
+        'ملاحظات'
+      ]);
+    }
+
+    var raw = e.postData ? e.postData.contents : '[]';
+    var data = JSON.parse(raw);
+    var rows = Array.isArray(data) ? data : [data];
+
+    rows.forEach(function(r) {
+      sheet.appendRow([
+        r.timestamp || new Date(),
+        String(r.barcode || '').trim(),
+        r.sheetCode || 'المادة_1',
+        r.month || 'الشهر الأول',
+        r.week || 'أ1/م1',
+        Number(r.hours || 2),
+        r.note || ''
+      ]);
+    });
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', count: rows.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet() {
+  return ContentService
+    .createTextOutput(JSON.stringify({ status: 'online', department: 'قسم تقنيات الإدارة القانونية' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const LS_SUBJECTS = 'legal_admin_subjects_v1';
+    const LS_STUDENTS = 'legal_admin_students_v1';
+    const LS_RECORDS  = 'legal_admin_records_v1';
+    const LS_SYNC_URL = 'legal_admin_sync_url_v1';
+
+    const DEFAULT_SUBJECTS = [
+      { code: 'المادة_1', name: 'المادة الأولى' },
+      { code: 'المادة_2', name: 'المدخل لدراسة القانون' },
+      { code: 'المادة_3', name: 'القانون الدستوري والنظم السياسية' },
+      { code: 'المادة_4', name: 'تاريخ القانون' },
+      { code: 'المادة_5', name: 'مبادئ الإدارة القانونية' },
+      { code: 'المادة_6', name: 'تطبيقات الحاسوب' },
+      { code: 'المادة_7', name: 'اللغة الإنجليزية / حقوق الإنسان' }
+    ];
+
+    const DEFAULT_STUDENTS = [
+      { barcode: '1990100', name: 'آية مهدي صاحب اسماعيل الجمالي', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990101', name: 'أحمد مؤيد جوده براهان الحسيني', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990102', name: 'أديان قصي عبد الامير ظاهر', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990103', name: 'اسراء امين قاسم حميد', section: 'شعبة ب', study: 'صباحي' },
+      { barcode: '1990104', name: 'احمد عادل رزاق ناجي', section: 'شعبة أ', study: 'مسائي' }
+    ];
+
+    let subjects = JSON.parse(localStorage.getItem(LS_SUBJECTS) || 'null') || DEFAULT_SUBJECTS;
+    let students = JSON.parse(localStorage.getItem(LS_STUDENTS) || 'null') || DEFAULT_STUDENTS;
+    let records  = JSON.parse(localStorage.getItem(LS_RECORDS)  || '[]');
+    let syncUrl  = localStorage.getItem(LS_SYNC_URL) || '';
+
+    function init() {
+      renderSubjects();
+      renderStudents();
+      renderMonthly();
+      updateSessionBanner();
+      document.getElementById('scriptUrlInput').value = syncUrl;
+      updateOnlineBadge();
+      window.addEventListener('online', updateOnlineBadge);
+      window.addEventListener('offline', updateOnlineBadge);
+    }
+
+    function updateOnlineBadge() {
+      const b = document.getElementById('onlineBadge');
+      if (navigator.onLine) {
+        b.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5';
+        b.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل';
+      } else {
+        b.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40 flex items-center gap-1.5';
+        b.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> بدون إنترنت (حفظ محلي)';
+      }
+    }
+
+    function switchTab(name) {
+      ['scan', 'monthly', 'students', 'sync'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'monthly') renderMonthly();
+      if (name === 'students') renderStudents();
+    }
+
+    function renderSubjects() {
+      const sel = document.getElementById('selSubject');
+      const prev = sel.value;
+      sel.innerHTML = subjects.map(s => `<option value="${s.code}">${s.name} (${s.code})</option>`).join('');
+      if (prev && subjects.some(s => s.code === prev)) sel.value = prev;
+    }
+
+    function saveSubjects() { localStorage.setItem(LS_SUBJECTS, JSON.stringify(subjects)); renderSubjects(); updateSessionBanner(); }
+
+    function addSubject() {
+      const name = prompt('اكتب اسم المادة الدراسية الجديدة:');
+      if (!name || !name.trim()) return;
+      const code = prompt('اكتب كود ورقة الإكسل المطابقة (مثال: المادة_1 إلى المادة_7):', `المادة_${Math.min(7, subjects.length + 1)}`);
+      if (!code || !code.trim()) return;
+      subjects.push({ code: code.trim(), name: name.trim() });
+      saveSubjects();
+    }
+
+    function editSubject() {
+      const sel = document.getElementById('selSubject');
+      const idx = subjects.findIndex(s => s.code === sel.value);
+      if (idx === -1) return;
+      const newName = prompt('تعديل اسم المادة:', subjects[idx].name);
+      if (!newName || !newName.trim()) return;
+      subjects[idx].name = newName.trim();
+      saveSubjects();
+    }
+
+    function deleteSubject() {
+      if (subjects.length <= 1) return alert('لا يمكن حذف آخر مادة.');
+      const sel = document.getElementById('selSubject');
+      if (!confirm('هل تريد حذف هذه المادة من القائمة؟')) return;
+      subjects = subjects.filter(s => s.code !== sel.value);
+      saveSubjects();
+    }
+
+    function getSessionInfo() {
+      const sys = document.getElementById('selSystem').value;
+      const subjCode = document.getElementById('selSubject').value;
+      const subjObj = subjects.find(s => s.code === subjCode) || { code: subjCode, name: subjCode };
+      const section = document.getElementById('selSection').value;
+      const study = document.getElementById('selStudyType').value;
+      const month = document.getElementById('selMonth').value;
+      const week = document.getElementById('selWeek').value;
+      const lecture = document.getElementById('selLecture').value;
+      const hours = Number(document.getElementById('selHours').value);
+      return { sys, subjCode: subjObj.code, subjName: subjObj.name, section, study, month, week, lecture, hours };
+    }
+
+    function updateSessionBanner() {
+      const s = getSessionInfo();
+      document.getElementById('sessionBanner').textContent =
+        `${s.sys} / ${s.subjName} (${s.subjCode}) / ${s.section} / ${s.study} / ${s.month} / ${s.week} / ${s.lecture} / (${s.hours} ساعة)`;
+    }
+
+    function parseCodes() {
+      const raw = document.getElementById('barcodeInput').value;
+      const tokens = raw.split(/[\s,;\n\r]+/).map(x => x.trim()).filter(Boolean);
+      return [...new Set(tokens)];
+    }
+
+    function processBarcodes() {
+      const codes = parseCodes();
+      document.getElementById('enteredCodesCount').textContent = codes.length;
+      const s = getSessionInfo();
+
+      let match = 0, mismatch = 0, unknown = 0;
+      const tbody = document.getElementById('previewTableBody');
+
+      if (!codes.length) {
+        document.getElementById('statTotal').textContent = '0';
+        document.getElementById('statMatch').textContent = '0';
+        document.getElementById('statMismatch').textContent = '0';
+        document.getElementById('statUnknown').textContent = '0';
+        tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-slate-400 font-semibold">الصق باركودات الطلبة أو امسحها بالكاميرا لعرض الأسماء وحالة المطابقة فوراً</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = codes.map((code, i) => {
+        const st = students.find(x => x.barcode === code);
+        let statusHtml = '', name = '—', secStudy = '—';
+        if (!st) {
+          unknown++;
+          statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-err">⚠️ غير مسجل</span>`;
+        } else {
+          name = st.name;
+          secStudy = `${st.section} / ${st.study}`;
+          if (st.section === s.section && st.study === s.study) {
+            match++;
+            statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ok">✅ مطابق</span>`;
+          } else {
+            mismatch++;
+            statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-warn">⚠️ مخالف للشعبة/الدراسة</span>`;
+          }
+        }
+        return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="p-2 text-center font-bold">${i + 1}</td>
+          <td class="p-2 text-center font-mono font-bold text-blue-900">${code}</td>
+          <td class="p-2 text-right font-semibold">${name}</td>
+          <td class="p-2 text-center">${secStudy}</td>
+          <td class="p-2 text-center">${statusHtml}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('statTotal').textContent = codes.length;
+      document.getElementById('statMatch').textContent = match;
+      document.getElementById('statMismatch').textContent = mismatch;
+      document.getElementById('statUnknown').textContent = unknown;
+    }
+
+    function clearInput() {
+      document.getElementById('barcodeInput').value = '';
+      processBarcodes();
+    }
+
+    function saveSession() {
+      const codes = parseCodes();
+      if (!codes.length) return alert('الرجاء إدخال باركود واحد على الأقل.');
+      const s = getSessionInfo();
+      const now = new Date().toLocaleString('sv-SE');
+
+      const newRows = codes.map(code => {
+        const st = students.find(x => x.barcode === code);
+        return {
+          id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          timestamp: now,
+          barcode: code,
+          studentName: st ? st.name : 'غير مسجل',
+          sheetCode: s.subjCode,
+          subjectName: s.subjName,
+          month: s.month,
+          week: s.week,
+          lecture: s.lecture,
+          hours: s.hours,
+          note: `${s.section} | ${s.study} | ${s.lecture}`,
+          synced: false
+        };
+      });
+
+      records.push(...newRows);
+      localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+      document.getElementById('sessionStatusText').textContent = `✅ تم حفظ ${newRows.length} سجل محلياً (${now})`;
+      renderMonthly();
+
+      if (syncUrl && navigator.onLine) {
+        syncNow(true);
+      }
+    }
+
+    let camStream = null;
+    async function toggleCamera() {
+      const box = document.getElementById('cameraBox');
+      if (!box.classList.contains('hidden')) { stopCamera(); return; }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const vid = document.getElementById('cameraVideo');
+        vid.srcObject = camStream;
+        box.classList.remove('hidden');
+
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['code_128', 'ean_13', 'qr_code', 'code_39'] });
+          const scanLoop = async () => {
+            if (!camStream) return;
+            try {
+              const found = await detector.detect(vid);
+              if (found.length) {
+                const ta = document.getElementById('barcodeInput');
+                const code = found[0].rawValue.trim();
+                const current = parseCodes();
+                if (!current.includes(code)) {
+                  ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + code;
+                  processBarcodes();
+                }
+              }
+            } catch (e) {}
+            requestAnimationFrame(scanLoop);
+          };
+          scanLoop();
+        }
+      } catch (err) {
+        alert('تعذّر فتح الكاميرا: ' + err.message);
+      }
+    }
+    function stopCamera() {
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      document.getElementById('cameraBox').classList.add('hidden');
+    }
+
+    function renderMonthly() {
+      const tbody = document.getElementById('monthlyTableBody');
+      if (!records.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-semibold">لا توجد بيانات محفوظة بعد.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = [...records].reverse().map((r, i) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="p-2 text-center">${i + 1}</td>
+          <td class="p-2 text-center font-mono">${r.timestamp}</td>
+          <td class="p-2 text-center font-mono font-bold text-blue-900">${r.barcode}</td>
+          <td class="p-2 font-semibold">${r.studentName}</td>
+          <td class="p-2 text-center">${r.subjectName} <span class="text-slate-400">(${r.sheetCode})</span></td>
+          <td class="p-2 text-center">${r.month}</td>
+          <td class="p-2 text-center">${r.week}</td>
+          <td class="p-2 text-center font-bold">${r.hours}</td>
+          <td class="p-2 text-center">
+            ${r.synced
+              ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-ok">تمت المزامنة</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-warn">بانتظار الإرسال</span>'}
+          </td>
+        </tr>`).join('');
+    }
+
+    function clearAllSessions() {
+      if (!confirm('هل تريد مسح جميع السجلات المحفوظة محلياً؟')) return;
+      records = [];
+      localStorage.setItem(LS_RECORDS, '[]');
+      renderMonthly();
+    }
+
+    function renderStudents() {
+      document.getElementById('studentsCountTab').textContent = students.length;
+      const tbody = document.getElementById('studentsTableBody');
+      tbody.innerHTML = students.map((st, i) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="p-2 text-center">${i + 1}</td>
+          <td class="p-2 text-center font-mono font-bold text-blue-900">${st.barcode}</td>
+          <td class="p-2 text-right font-semibold">${st.name}</td>
+          <td class="p-2 text-center">${st.section}</td>
+          <td class="p-2 text-center">${st.study}</td>
+          <td class="p-2 text-center">
+            <button onclick="deleteStudent('${st.barcode}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 text-xs font-bold hover:bg-rose-200">حذف</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function addStudent() {
+      const barcode = document.getElementById('stBarcode').value.trim();
+      const name = document.getElementById('stName').value.trim();
+      const section = document.getElementById('stSection').value;
+      const study = document.getElementById('stStudy').value;
+      if (!barcode || !name) return alert('الرجاء إدخال الباركود واسم الطالب.');
+      if (students.some(x => x.barcode === barcode)) return alert('هذا الباركود موجود مسبقاً.');
+      students.push({ barcode, name, section, study });
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      document.getElementById('stBarcode').value = '';
+      document.getElementById('stName').value = '';
+      renderStudents();
+      processBarcodes();
+    }
+
+    function deleteStudent(code) {
+      students = students.filter(x => x.barcode !== code);
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      renderStudents();
+      processBarcodes();
+    }
+
+    function resetDemoStudents() {
+      students = [...DEFAULT_STUDENTS];
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      renderStudents();
+      processBarcodes();
+    }
+
+    function saveSyncUrl() {
+      syncUrl = document.getElementById('scriptUrlInput').value.trim();
+      localStorage.setItem(LS_SYNC_URL, syncUrl);
+      document.getElementById('syncMsg').textContent = '✅ تم حفظ رابط المزامنة بنجاح.';
+    }
+
+    async function syncNow(silent = false) {
+      const msg = document.getElementById('syncMsg');
+      if (!syncUrl) { if (!silent) alert('أدخل رابط Google Apps Script أولاً.'); return; }
+      const pending = records.filter(r => !r.synced);
+      if (!pending.length) { if (!silent) msg.textContent = '✅ كل السجلات متزامنة بالفعل.'; return; }
+
+      try {
+        await fetch(syncUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pending)
+        });
+        pending.forEach(r => r.synced = true);
+        localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+        renderMonthly();
+        msg.textContent = `✅ تم إرسال ${pending.length} سجل إلى ورقة ردود_الرابط بنجاح!`;
+      } catch (err) {
+        msg.textContent = '⚠️ تعذّرت المزامنة حالياً: ' + err.message;
+      }
+    }
+
+    function exportPendingCSV() {
+      const headers = ['الطابع الزمني','رقم الطالب / الباركود','اسم المادة','الشهر','المحاضرة / الأسبوع','ساعات الغياب','ملاحظات'];
+      const rows = records.map(r => [
+        r.timestamp, r.barcode, r.sheetCode, r.month, r.week, r.hours, r.note
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(row =>
+        row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
+      ).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ردود_الرابط_قسم_تقنيات_الإدارة_القانونية.csv';
+      a.click();
+    }
+
+    function copyScript() {
+      const txt = document.getElementById('appsScriptCode').textContent;
+      navigator.clipboard.writeText(txt).then(() => alert('تم نسخ كود Google Apps Script!'));
+    }
+
+
+    function showImportStatus(msg, ok = true) {
+      const el = document.getElementById('importStatus');
+      el.classList.remove('hidden');
+      el.className = ok
+        ? 'p-3 rounded-xl text-xs md:text-sm font-bold bg-emerald-50 text-emerald-800 border border-emerald-200'
+        : 'p-3 rounded-xl text-xs md:text-sm font-bold bg-rose-50 text-rose-800 border border-rose-200';
+      el.textContent = msg;
+    }
+
+    function normalizeHeader(h) {
+      return String(h || '').trim().toLowerCase()
+        .replace(/[\s_\-\/]+/g, '');
+    }
+
+    function pickField(rowObj, aliases) {
+      for (const [k, v] of Object.entries(rowObj)) {
+        const nk = normalizeHeader(k);
+        if (aliases.some(a => nk.includes(a))) {
+          const val = String(v ?? '').trim();
+          if (val) return val;
+        }
+      }
+      return '';
+    }
+
+    function normalizeSection(sec) {
+      const s = String(sec || '').trim();
+      if (!s) return 'شعبة أ';
+      if (s.includes('أ') || s.toUpperCase() === 'A') return 'شعبة أ';
+      if (s.includes('ب') || s.toUpperCase() === 'B') return 'شعبة ب';
+      if (s.includes('ج') || s.toUpperCase() === 'C') return 'شعبة ج';
+      if (s.includes('د') || s.toUpperCase() === 'D') return 'شعبة د';
+      return s;
+    }
+
+    function normalizeStudy(st) {
+      const s = String(st || '').trim();
+      if (!s) return 'صباحي';
+      if (s.includes('مسائ')) return 'مسائي';
+      return 'صباحي';
+    }
+
+    function importStudentsFromFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      const reader = new FileReader();
+
+      reader.onload = function(e) {
+        try {
+          let rows = [];
+          if (ext === 'csv') {
+            const text = e.target.result.replace(/^\uFEFF/, '');
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (!lines.length) throw new Error('الملف فارغ.');
+            const splitCsvLine = line => {
+              const res = [];
+              let cur = '', inQ = false;
+              for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') { inQ = !inQ; }
+                else if (ch === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+                else { cur += ch; }
+              }
+              res.push(cur.trim());
+              return res;
+            };
+            const headers = splitCsvLine(lines[0]);
+            for (let i = 1; i < lines.length; i++) {
+              const vals = splitCsvLine(lines[i]);
+              const obj = {};
+              headers.forEach((h, idx) => obj[h] = vals[idx] ?? '');
+              rows.push(obj);
+            }
+          } else {
+            if (typeof XLSX === 'undefined') {
+              throw new Error('مكتبة قراءة Excel غير محمّلة (تحتاج إنترنت أول مرة أو استخدم صيغة CSV).');
+            }
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+            // Prefer sheet containing قاعدة_بيانات_الطلبة if it exists, else first sheet
+            const targetSheet = wb.SheetNames.find(n => n.includes('قاعدة_بيانات')) || wb.SheetNames[0];
+            rows = XLSX.utils.sheet_to_json(wb.Sheets[targetSheet], { defval: '' });
+          }
+
+          let added = 0, updated = 0, skipped = 0;
+          rows.forEach(r => {
+            let barcode = pickField(r, ['باركود', 'barcode', 'رقم', 'كود', 'id', 'code']);
+            let name = pickField(r, ['اسم', 'name', 'طالب', 'رباعي']);
+            let section = pickField(r, ['شعب', 'section', 'group']);
+            let study = pickField(r, ['دراس', 'نوع', 'صباح', 'مسائ', 'study', 'shift']);
+
+            // Fallback positional read if headers are unusual
+            const vals = Object.values(r).map(v => String(v ?? '').trim());
+            if (!barcode && vals[0] && /^\d+$/.test(vals[0])) barcode = vals[0];
+            if (!name && vals[1]) name = vals[1];
+
+            if (!barcode || !name) { skipped++; return; }
+            barcode = String(barcode).replace(/\.0$/, '').trim();
+            const entry = {
+              barcode,
+              name,
+              section: normalizeSection(section),
+              study: normalizeStudy(study)
+            };
+            const idx = students.findIndex(x => x.barcode === barcode);
+            if (idx >= 0) {
+              students[idx] = entry;
+              updated++;
+            } else {
+              students.push(entry);
+              added++;
+            }
+          });
+
+          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+          renderStudents();
+          processBarcodes();
+          showImportStatus(`✅ تم الاستيراد بنجاح من "${file.name}": أُضيف ${added} طالب جديد، وحُدّث ${updated} طالب${skipped ? ` (تُخطّي ${skipped} صف فارغ/غير مكتمل)` : ''}.`, true);
+        } catch (err) {
+          showImportStatus('⚠️ تعذّر قراءة الملف: ' + err.message, false);
+        } finally {
+          event.target.value = '';
+        }
+      };
+
+      if (ext === 'csv') reader.readAsText(file, 'utf-8');
+      else reader.readAsArrayBuffer(file);
+    }
+
+    function downloadStudentsTemplate() {
+      const headers = ['باركود الطالب', 'اسم الطالب الرباعي', 'الشعبة', 'الدراسة'];
+      const sample = [
+        ['1990100', 'آية مهدي صاحب اسماعيل الجمالي', 'شعبة أ', 'صباحي'],
+        ['1990101', 'أحمد مؤيد جوده براهان الحسيني', 'شعبة أ', 'صباحي']
+      ];
+      const csv = '\uFEFF' + [headers, ...sample].map(row =>
+        row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+      ).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'قالب_استيراد_الطلبة.csv';
+      a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>
