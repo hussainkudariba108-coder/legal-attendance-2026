@@ -31,7 +31,7 @@
           <span>⚖️</span> حضور طلبة قسم تقنيات الإدارة القانونية
         </h1>
         <p class="text-xs md:text-sm text-blue-200 mt-0.5">
-          مسار بولونيا (2026–2027) • مرتبط بسجل الإكسل / Google Sheets عبر ورقة <code>ردود_الرابط</code> و <code>قاعدة الطلبة</code> • يعمل بدون إنترنت
+          مسار بولونيا (2026–2027) • مرتبط بسجل الإكسل / Google Sheets • يعمل بدون إنترنت
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -39,7 +39,7 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
         </span>
         <button onclick="exportPendingCSV()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 transition">
-          ⬇️ تصدير CSV لردود_الرابط
+          ⬇️ تصدير CSV
         </button>
       </div>
     </div>
@@ -55,7 +55,7 @@
       <button onclick="switchTab('students')" id="tab-students" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
         👥 قاعدة الطلبة (<span id="studentsCountTab">0</span>)
       </button>
-      <button onclick="switchTab('sync')" id="tab-sync" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
+      <button onclick="switchTab('sync')" id="tab-sync" class="hidden tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/20 transition">
         🔄 المزامنة وكود Google Sheets
       </button>
     </div>
@@ -325,7 +325,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: SYNC & GOOGLE SHEETS ==================== -->
+    <!-- ==================== TAB 4: SYNC & GOOGLE SHEETS (HIDDEN) ==================== -->
     <section id="view-sync" class="hidden space-y-4">
       <div class="glass-card p-5 space-y-4">
         <h2 class="text-lg font-extrabold text-blue-950">🔄 المزامنة التلقائية مع Google Sheets (`ردود_الرابط` و `قاعدة الطلبة`)</h2>
@@ -344,10 +344,9 @@
 
         <div id="syncMsg" class="text-sm font-bold text-blue-900"></div>
 
-        <!-- Ready-to-copy Apps Script code -->
         <div class="mt-4 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز (اتجاهين: إرسال الغيابات + سحب قاعدة الطلبة):</span>
+            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز:</span>
             <button onclick="copyScript()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold">📋 نسخ الكود</button>
           </div>
           <pre id="appsScriptCode" class="overflow-x-auto leading-relaxed font-mono text-[11px]" dir="ltr">function doPost(e) {
@@ -439,7 +438,6 @@ function doGet(e) {
     const LS_RECORDS  = 'legal_admin_records_v1';
     const LS_SYNC_URL = 'legal_admin_sync_url_v2';
 
-    // رابط المزامنة الدائمي مُثبّت تلقائياً (اتجاهين)
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbyDHmGrmBfwek63edpTDLh-qKJOiy7Ego-B7FI4W2apqvNreKEWDW9dTOqMQGNVFV0L/exec';
 
     const DEFAULT_SUBJECTS = [
@@ -650,7 +648,7 @@ function doGet(e) {
       processBarcodes();
     }
 
-    function saveSession() {
+    async function saveSession() {
       const codes = parseCodes();
       if (!codes.length) return alert('الرجاء إدخال باركود واحد على الأقل.');
       const s = getSessionInfo();
@@ -678,10 +676,24 @@ function doGet(e) {
       renderMonthly();
       clearInput();
 
-      if (navigator.onLine) {
-        alert(`✅ تم حفظ (${newRows.length}) طالب محلياً بنجاح! يمكنك الضغط على «مزامنة» لإرسالها إلى Google Sheets.`);
+      if (navigator.onLine && syncUrl) {
+        try {
+          await fetch(syncUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(newRows)
+          });
+          const ids = new Set(newRows.map(r => r.id));
+          records = records.map(r => ids.has(r.id) ? { ...r, synced: true } : r);
+          localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+          renderMonthly();
+          alert(`✅ تم حفظ المحاضرة وإرسال (${newRows.length}) طالب تلقائياً إلى Google Sheets!`);
+        } catch (err) {
+          alert(`✅ تم الحفظ محلياً (${newRows.length}) طالب، لكن تعذر الإرسال التلقائي الآن. يمكنك الضغط على «مزامنة الكل» لاحقاً من السجل الشهري.`);
+        }
       } else {
-        alert(`✅ تم الحفظ محلياً (بدون إنترنت) لعدد (${newRows.length}) طالب. عند توفر الإنترنت اضغط «مزامنة».`);
+        alert(`✅ تم الحفظ محلياً (بدون إنترنت) لعدد (${newRows.length}) طالب. عند توفر الإنترنت اضغط «مزامنة الكل» من تبويب السجل الشهري.`);
       }
     }
 
@@ -833,16 +845,16 @@ function doGet(e) {
       const pending = records.filter(r => !r.synced);
       const msg = document.getElementById('syncMsg');
       if (!pending.length) {
-        msg.textContent = '✅ لا توجد سجلات جديدة بانتظار المزامنة.';
+        if (msg) msg.textContent = '✅ لا توجد سجلات جديدة بانتظار المزامنة.';
         alert('لا توجد سجلات جديدة بانتظار المزامنة.');
         return;
       }
-      const url = document.getElementById('scriptUrlInput').value.trim() || syncUrl;
+      const url = (document.getElementById('scriptUrlInput') && document.getElementById('scriptUrlInput').value.trim()) || syncUrl;
       if (!url) return alert('الرجاء إدخال رابط Google Apps Script أولاً.');
       if (!navigator.onLine) return alert('لا يوجد اتصال بالإنترنت حالياً.');
 
       try {
-        msg.textContent = `⏳ جاري إرسال (${pending.length}) سجل إلى Google Sheets...`;
+        if (msg) msg.textContent = `⏳ جاري إرسال (${pending.length}) سجل إلى Google Sheets...`;
         await fetch(url, {
           method: 'POST',
           mode: 'no-cors',
@@ -852,10 +864,10 @@ function doGet(e) {
         records = records.map(r => ({ ...r, synced: true }));
         localStorage.setItem(LS_RECORDS, JSON.stringify(records));
         renderMonthly();
-        msg.textContent = `✅ تم إرسال (${pending.length}) سجل إلى ورقة «ردود_الرابط» في Google Sheets!`;
+        if (msg) msg.textContent = `✅ تم إرسال (${pending.length}) سجل إلى ورقة «ردود_الرابط» في Google Sheets!`;
         alert(`✅ تم إرسال (${pending.length}) سجل بنجاح!`);
       } catch (err) {
-        msg.textContent = '❌ تعذر الاتصال: ' + err.message;
+        if (msg) msg.textContent = '❌ تعذر الاتصال: ' + err.message;
         alert('تعذر الاتصال: ' + err.message);
       }
     }
