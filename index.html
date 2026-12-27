@@ -31,7 +31,7 @@
           <span>⚖️</span> حضور طلبة قسم تقنيات الإدارة القانونية
         </h1>
         <p class="text-xs md:text-sm text-blue-200 mt-0.5">
-          مسار بولونيا (2026–2027) • مرتبط بسجل الإكسل / Google Sheets عبر ورقة <code>ردود_الرابط</code> • يعمل بدون إنترنت
+          مسار بولونيا (2026–2027) • مرتبط بسجل الإكسل / Google Sheets عبر ورقة <code>ردود_الرابط</code> و <code>قاعدة الطلبة</code> • يعمل بدون إنترنت
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -276,6 +276,9 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <h2 class="text-lg font-extrabold text-blue-950">👥 قاعدة بيانات طلبة قسم تقنيات الإدارة القانونية</h2>
           <div class="flex flex-wrap items-center gap-2">
+            <button onclick="syncStudentsFromSheet(false)" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+              🔄 تحديث الأسماء من Google Sheets
+            </button>
             <input type="file" id="importStudentsFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="importStudentsFromFile(event)" />
             <button onclick="document.getElementById('importStudentsFile').click()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
               📥 استيراد من ملف Excel / CSV
@@ -325,7 +328,7 @@
     <!-- ==================== TAB 4: SYNC & GOOGLE SHEETS ==================== -->
     <section id="view-sync" class="hidden space-y-4">
       <div class="glass-card p-5 space-y-4">
-        <h2 class="text-lg font-extrabold text-blue-950">🔄 المزامنة التلقائية مع Google Sheets (`ردود_الرابط`)</h2>
+        <h2 class="text-lg font-extrabold text-blue-950">🔄 المزامنة التلقائية مع Google Sheets (`ردود_الرابط` و `قاعدة الطلبة`)</h2>
         <div class="space-y-2">
           <label class="block text-xs font-bold text-slate-700">رابط Google Apps Script Web App (URL):</label>
           <input id="scriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/XXXXXXXX/exec"
@@ -335,6 +338,7 @@
         <div class="flex flex-wrap gap-2">
           <button onclick="saveSyncUrl()" class="px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold">💾 حفظ رابط المزامنة</button>
           <button onclick="syncNow()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">🔄 مزامنة السجلات غير المرسلة الآن</button>
+          <button onclick="syncStudentsFromSheet(false)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">⬇️ سحب الأسماء من Google Sheets</button>
           <button onclick="exportPendingCSV()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">⬇️ تحميل CSV جاهز للّصق</button>
         </div>
 
@@ -343,7 +347,7 @@
         <!-- Ready-to-copy Apps Script code -->
         <div class="mt-4 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز (قسم تقنيات الإدارة القانونية):</span>
+            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز (اتجاهين: إرسال الغيابات + سحب قاعدة الطلبة):</span>
             <button onclick="copyScript()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold">📋 نسخ الكود</button>
           </div>
           <pre id="appsScriptCode" class="overflow-x-auto leading-relaxed font-mono text-[11px]" dir="ltr">function doPost(e) {
@@ -389,10 +393,39 @@
   }
 }
 
-function doGet() {
-  return ContentService
-    .createTextOutput(JSON.stringify({ status: 'online', department: 'قسم تقنيات الإدارة القانونية' }))
-    .setMimeType(ContentService.MimeType.JSON);
+function doGet(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var stSheet = ss.getSheetByName('قاعدة الطلبة');
+    var students = [];
+
+    if (stSheet) {
+      var values = stSheet.getDataRange().getValues();
+      for (var i = 1; i < values.length; i++) {
+        var barcode = String(values[i][0] || '').trim();
+        var name = String(values[i][1] || '').trim();
+        if (!barcode || !name) continue;
+        students.push({
+          barcode: barcode,
+          name: name,
+          section: String(values[i][2] || 'شعبة أ').trim(),
+          study: String(values[i][3] || 'صباحي').trim()
+        });
+      }
+    }
+
+    return ContentService
+      .createTextOutput(JSON.stringify({
+        status: 'online',
+        department: 'قسم تقنيات الإدارة القانونية',
+        students: students
+      }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.message, students: [] }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 }</pre>
         </div>
       </div>
@@ -402,12 +435,12 @@ function doGet() {
 
   <script>
     const LS_SUBJECTS = 'legal_admin_subjects_v1';
-    const LS_STUDENTS = 'legal_admin_students_v1';
+    const LS_STUDENTS = 'legal_admin_students_v2';
     const LS_RECORDS  = 'legal_admin_records_v1';
-    const LS_SYNC_URL = 'legal_admin_sync_url_v1';
+    const LS_SYNC_URL = 'legal_admin_sync_url_v2';
 
-    // رابط المزامنة الدائمي مُثبّت تلقائياً
-    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbwahWCCrpKO4FEzMJJKvQDZVr0JT6jwnZOEFPLKVOdLDqMAoLI5xiamyeRuepdr5ewc/exec';
+    // رابط المزامنة الدائمي مُثبّت تلقائياً (اتجاهين)
+    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbyDHmGrmBfwek63edpTDLh-qKJOiy7Ego-B7FI4W2apqvNreKEWDW9dTOqMQGNVFV0L/exec';
 
     const DEFAULT_SUBJECTS = [
       { code: 'المادة_1', name: 'المادة الأولى' },
@@ -435,6 +468,32 @@ function doGet() {
     let cameraStream = null;
     let scanInterval = null;
 
+    async function syncStudentsFromSheet(silent = true) {
+      const url = (document.getElementById('scriptUrlInput') && document.getElementById('scriptUrlInput').value.trim()) || syncUrl;
+      if (!url || !navigator.onLine) {
+        if (!silent) showImportStatus('لا يوجد اتصال بالإنترنت حالياً لسحب الأسماء.', false);
+        return;
+      }
+      try {
+        if (!silent) showImportStatus('جاري سحب قاعدة الطلبة من Google Sheets...', true);
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && Array.isArray(data.students) && data.students.length > 0) {
+          students = data.students;
+          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+          renderStudents();
+          processBarcodes();
+          if (!silent) {
+            showImportStatus(`✅ تم تحديث قاعدة الطلبة تلقائياً (${students.length} طالب) من ورقة «قاعدة الطلبة».`, true);
+          }
+        } else if (!silent) {
+          showImportStatus('⚠️ تم الاتصال لكن ورقة «قاعدة الطلبة» فارغة أو اسم الورقة غير مطابق.', false);
+        }
+      } catch (err) {
+        if (!silent) showImportStatus('❌ تعذر سحب الأسماء: ' + err.message, false);
+      }
+    }
+
     function init() {
       renderSubjects();
       renderStudents();
@@ -442,8 +501,14 @@ function doGet() {
       updateSessionBanner();
       document.getElementById('scriptUrlInput').value = syncUrl;
       updateOnlineBadge();
-      window.addEventListener('online', updateOnlineBadge);
+      window.addEventListener('online', () => {
+        updateOnlineBadge();
+        syncStudentsFromSheet(true);
+      });
       window.addEventListener('offline', updateOnlineBadge);
+      if (navigator.onLine) {
+        syncStudentsFromSheet(true);
+      }
     }
 
     function updateOnlineBadge() {
@@ -549,7 +614,7 @@ function doGet() {
       }
 
       tbody.innerHTML = codes.map((code, i) => {
-        const st = students.find(x => x.barcode === code);
+        const st = students.find(x => String(x.barcode).trim() === code);
         let statusHtml = '', name = '—', secStudy = '—';
         if (!st) {
           unknown++;
@@ -592,7 +657,7 @@ function doGet() {
       const now = new Date().toLocaleString('sv-SE');
 
       const newRows = codes.map(code => {
-        const st = students.find(x => x.barcode === code);
+        const st = students.find(x => String(x.barcode).trim() === code);
         return {
           id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
           timestamp: now,
@@ -608,28 +673,28 @@ function doGet() {
         };
       });
 
-      records.push(...newRows);
+      records = [...newRows, ...records];
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
       renderMonthly();
       clearInput();
 
-      if (navigator.onLine && syncUrl) {
-        syncNow(true);
+      if (navigator.onLine) {
+        alert(`✅ تم حفظ (${newRows.length}) طالب محلياً بنجاح! يمكنك الضغط على «مزامنة» لإرسالها إلى Google Sheets.`);
       } else {
-        alert(`تم حفظ (${newRows.length}) سجل محلياً بنجاح (بدون إنترنت). اضغط مزامنة عند توفر الشبكة.`);
+        alert(`✅ تم الحفظ محلياً (بدون إنترنت) لعدد (${newRows.length}) طالب. عند توفر الإنترنت اضغط «مزامنة».`);
       }
     }
 
     function renderMonthly() {
       const tbody = document.getElementById('monthlyTableBody');
       if (!records.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-semibold">لا توجد سجلات محفوظة حتى الآن.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-semibold">لا توجد سجلات محفوظة بعد.</td></tr>`;
         return;
       }
-      tbody.innerHTML = records.slice().reverse().map((r, i) => `
+      tbody.innerHTML = records.map((r, i) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="p-2 text-center">${i + 1}</td>
-          <td class="p-2 text-center font-mono">${r.timestamp}</td>
+          <td class="p-2 text-center font-bold">${i + 1}</td>
+          <td class="p-2 text-center font-mono text-xs">${r.timestamp}</td>
           <td class="p-2 text-center font-mono font-bold text-blue-900">${r.barcode}</td>
           <td class="p-2 text-right font-semibold">${r.studentName}</td>
           <td class="p-2 text-center">${r.subjectName} (${r.sheetCode})</td>
@@ -646,7 +711,7 @@ function doGet() {
     }
 
     function clearAllSessions() {
-      if (!confirm('هل تريد مسح جميع السجلات المحفوظة محلياً؟')) return;
+      if (!confirm('هل تريد مسح جميع السجلات المحلية؟')) return;
       records = [];
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
       renderMonthly();
@@ -656,18 +721,18 @@ function doGet() {
       document.getElementById('studentsCountTab').textContent = students.length;
       const tbody = document.getElementById('studentsTableBody');
       if (!students.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">لا يوجد طلبة في القاعدة المحلية.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">لا يوجد طلبة مسجلين.</td></tr>`;
         return;
       }
-      tbody.innerHTML = students.map((st, i) => `
+      tbody.innerHTML = students.map((s, i) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="p-2 text-center">${i + 1}</td>
-          <td class="p-2 text-center font-mono font-bold text-blue-900">${st.barcode}</td>
-          <td class="p-2 text-right font-semibold">${st.name}</td>
-          <td class="p-2 text-center">${st.section}</td>
-          <td class="p-2 text-center">${st.study}</td>
+          <td class="p-2 text-center font-bold">${i + 1}</td>
+          <td class="p-2 text-center font-mono font-bold text-blue-900">${s.barcode}</td>
+          <td class="p-2 text-right font-semibold">${s.name}</td>
+          <td class="p-2 text-center">${s.section}</td>
+          <td class="p-2 text-center">${s.study}</td>
           <td class="p-2 text-center">
-            <button onclick="deleteStudent(${i})" class="px-2 py-1 rounded bg-rose-100 text-rose-700 text-xs font-bold hover:bg-rose-200">حذف</button>
+            <button onclick="deleteStudent('${s.barcode}')" class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold">حذف</button>
           </td>
         </tr>
       `).join('');
@@ -679,24 +744,74 @@ function doGet() {
       const section = document.getElementById('stSection').value;
       const study = document.getElementById('stStudy').value;
       if (!barcode || !name) return alert('الرجاء إدخال الباركود واسم الطالب.');
+      if (students.some(s => s.barcode === barcode)) return alert('هذا الباركود موجود مسبقاً.');
       students.push({ barcode, name, section, study });
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       document.getElementById('stBarcode').value = '';
       document.getElementById('stName').value = '';
       renderStudents();
+      processBarcodes();
     }
 
-    function deleteStudent(idx) {
-      if (!confirm('حذف هذا الطالب من القاعدة المحلية؟')) return;
-      students.splice(idx, 1);
+    function deleteStudent(barcode) {
+      if (!confirm('حذف هذا الطالب من القائمة المحلية؟')) return;
+      students = students.filter(s => s.barcode !== barcode);
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
+      processBarcodes();
     }
 
     function resetDemoStudents() {
+      if (!confirm('استعادة البيانات التجريبية الافتراضية؟')) return;
       students = [...DEFAULT_STUDENTS];
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
+      processBarcodes();
+    }
+
+    function showImportStatus(msg, ok) {
+      const el = document.getElementById('importStatus');
+      el.className = `p-3 rounded-xl text-xs md:text-sm font-bold ${ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function importStudentsFromFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+          const imported = [];
+          for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || !r[0] || !r[1]) continue;
+            imported.push({
+              barcode: String(r[0]).trim(),
+              name: String(r[1]).trim(),
+              section: String(r[2] || 'شعبة أ').trim(),
+              study: String(r[3] || 'صباحي').trim()
+            });
+          }
+          if (!imported.length) {
+            showImportStatus('⚠️ لم يتم العثور على صفوف صالحة في الملف.', false);
+            return;
+          }
+          students = imported;
+          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+          renderStudents();
+          processBarcodes();
+          showImportStatus(`✅ تم استيراد (${imported.length}) طالب بنجاح!`, true);
+        } catch (err) {
+          showImportStatus('❌ خطأ في قراءة الملف: ' + err.message, false);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
     }
 
     function downloadStudentsTemplate() {
@@ -704,44 +819,8 @@ function doGet() {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'قالب_الطلبة.csv';
+      a.download = 'قالب_قاعدة_الطلبة.csv';
       a.click();
-    }
-
-    function importStudentsFromFile(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const status = document.getElementById('importStatus');
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        try {
-          const data = new Uint8Array(e.target.result);
-          const wb = XLSX.read(data, { type: 'array' });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
-          let added = 0;
-          rows.slice(1).forEach(r => {
-            const barcode = String(r[0] || '').trim();
-            const name = String(r[1] || '').trim();
-            const section = String(r[2] || 'شعبة أ').trim();
-            const study = String(r[3] || 'صباحي').trim();
-            if (barcode && name && !students.some(s => s.barcode === barcode)) {
-              students.push({ barcode, name, section, study });
-              added++;
-            }
-          });
-          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
-          renderStudents();
-          status.className = 'p-3 rounded-xl text-xs md:text-sm font-bold bg-emerald-100 text-emerald-800';
-          status.textContent = `✅ تم استيراد ${added} طالب جديد بنجاح!`;
-          status.classList.remove('hidden');
-        } catch (err) {
-          status.className = 'p-3 rounded-xl text-xs md:text-sm font-bold bg-rose-100 text-rose-800';
-          status.textContent = '⚠️ حدث خطأ أثناء قراءة الملف. تأكد أنه بصيغة Excel أو CSV.';
-          status.classList.remove('hidden');
-        }
-      };
-      reader.readAsArrayBuffer(file);
     }
 
     function saveSyncUrl() {
@@ -750,47 +829,44 @@ function doGet() {
       document.getElementById('syncMsg').textContent = '✅ تم حفظ رابط المزامنة بنجاح.';
     }
 
-    async function syncNow(silent = false) {
-      const url = document.getElementById('scriptUrlInput').value.trim() || syncUrl;
-      if (!url) {
-        if (!silent) alert('الرجاء إدخال رابط Google Apps Script أولاً.');
-        return;
-      }
+    async function syncNow() {
       const pending = records.filter(r => !r.synced);
+      const msg = document.getElementById('syncMsg');
       if (!pending.length) {
-        if (!silent) document.getElementById('syncMsg').textContent = '✅ جميع السجلات متزامنة بالفعل.';
+        msg.textContent = '✅ لا توجد سجلات جديدة بانتظار المزامنة.';
+        alert('لا توجد سجلات جديدة بانتظار المزامنة.');
         return;
       }
-      if (!navigator.onLine) {
-        if (!silent) alert('لا يوجد اتصال بالإنترنت حالياً. السجلات محفوظة محلياً.');
-        return;
-      }
+      const url = document.getElementById('scriptUrlInput').value.trim() || syncUrl;
+      if (!url) return alert('الرجاء إدخال رابط Google Apps Script أولاً.');
+      if (!navigator.onLine) return alert('لا يوجد اتصال بالإنترنت حالياً.');
+
       try {
+        msg.textContent = `⏳ جاري إرسال (${pending.length}) سجل إلى Google Sheets...`;
         await fetch(url, {
           method: 'POST',
           mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(pending)
         });
-        pending.forEach(r => r.synced = true);
+        records = records.map(r => ({ ...r, synced: true }));
         localStorage.setItem(LS_RECORDS, JSON.stringify(records));
         renderMonthly();
-        document.getElementById('syncMsg').textContent = `✅ تم إرسال ${pending.length} سجل إلى ورقة ردود_الرابط بنجاح!`;
-        if (!silent) alert(`تم إرسال ${pending.length} سجل إلى Google Sheets بنجاح!`);
+        msg.textContent = `✅ تم إرسال (${pending.length}) سجل إلى ورقة «ردود_الرابط» في Google Sheets!`;
+        alert(`✅ تم إرسال (${pending.length}) سجل بنجاح!`);
       } catch (err) {
-        document.getElementById('syncMsg').textContent = '⚠️ تعذرت المزامنة: ' + err.message;
-        if (!silent) alert('حدث خطأ أثناء المزامنة. تأكد من الاتصال بالإنترنت.');
+        msg.textContent = '❌ تعذر الاتصال: ' + err.message;
+        alert('تعذر الاتصال: ' + err.message);
       }
     }
 
     function exportPendingCSV() {
       if (!records.length) return alert('لا توجد سجلات لتصديرها.');
-      const header = ['الطابع الزمني', 'رقم الطالب / الباركود', 'اسم المادة', 'الشهر', 'المحاضرة / الأسبوع', 'ساعات الغياب', 'ملاحظات'];
-      const lines = [header.join(',')];
+      let csv = '\uFEFFالطابع الزمني,رقم الطالب / الباركود,اسم المادة,الشهر,المحاضرة / الأسبوع,ساعات الغياب,ملاحظات\n';
       records.forEach(r => {
-        lines.push([r.timestamp, r.barcode, r.sheetCode, r.month, r.week, r.hours, `"${r.note || ''}"`].join(','));
+        csv += `"${r.timestamp}","${r.barcode}","${r.sheetCode}","${r.month}","${r.week}","${r.hours}","${r.note}"\n`;
       });
-      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'ردود_الرابط.csv';
@@ -798,41 +874,36 @@ function doGet() {
     }
 
     function copyScript() {
-      const text = document.getElementById('appsScriptCode').textContent;
-      navigator.clipboard.writeText(text).then(() => alert('تم نسخ كود Google Apps Script!'));
+      navigator.clipboard.writeText(document.getElementById('appsScriptCode').textContent);
+      alert('✅ تم نسخ كود Google Apps Script!');
     }
 
     async function toggleCamera() {
       const box = document.getElementById('cameraBox');
-      if (!box.classList.contains('hidden')) {
-        stopCamera();
-        return;
-      }
+      if (!box.classList.contains('hidden')) return stopCamera();
       try {
         cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         const video = document.getElementById('cameraVideo');
         video.srcObject = cameraStream;
         box.classList.remove('hidden');
-
         if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13'] });
+          const detector = new BarcodeDetector();
           scanInterval = setInterval(async () => {
             try {
-              const barcodes = await detector.detect(video);
-              if (barcodes.length) {
-                const code = barcodes[0].rawValue.trim();
+              const codes = await detector.detect(video);
+              if (codes.length) {
+                const val = codes[0].rawValue.trim();
                 const ta = document.getElementById('barcodeInput');
-                const current = parseCodes();
-                if (!current.includes(code)) {
-                  ta.value = (ta.value ? ta.value.trim() + '\n' : '') + code;
+                if (!ta.value.includes(val)) {
+                  ta.value = (ta.value ? ta.value + '\n' : '') + val;
                   processBarcodes();
                 }
               }
-            } catch (_) {}
+            } catch (e) {}
           }, 500);
         }
       } catch (err) {
-        alert('تعذر تشغيل الكاميرا. تأكد من منح الإذن للمتصفح.');
+        alert('تعذر فتح الكاميرا: ' + err.message);
       }
     }
 
@@ -842,16 +913,11 @@ function doGet() {
       document.getElementById('cameraBox').classList.add('hidden');
     }
 
-    init();
-
-    // تفعيل العمل بدون إنترنت (PWA Service Worker)
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then(() => console.log('التطبيق جاهز للعمل بدون إنترنت'))
-          .catch((err) => console.error('خطأ في التفعيل:', err));
-      });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
+
+    window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
 </html>
