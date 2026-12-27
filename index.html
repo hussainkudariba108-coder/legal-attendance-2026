@@ -96,6 +96,16 @@
           </div>
 
           <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">المرحلة الدراسية</label>
+            <select id="selStage" onchange="updateSessionBanner(); processBarcodes(); renderStudents();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="المرحلة الأولى">المرحلة الأولى</option>
+              <option value="المرحلة الثانية">المرحلة الثانية</option>
+              <option value="المرحلة الثالثة">المرحلة الثالثة</option>
+              <option value="المرحلة الرابعة">المرحلة الرابعة</option>
+            </select>
+          </div>
+
+          <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">الشعبة</label>
             <select id="selSection" onchange="updateSessionBanner(); processBarcodes();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
               <option value="شعبة أ">شعبة أ</option>
@@ -130,16 +140,6 @@
               <option value="أ2/م2">الأسبوع الثاني / محاضرة 2 (أ2/م2)</option>
               <option value="أ3/م3">الأسبوع الثالث / محاضرة 3 (أ3/م3)</option>
               <option value="أ4/م4">الأسبوع الرابع / محاضرة 4 (أ4/م4)</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">تفصيل المحاضرة</label>
-            <select id="selLecture" onchange="updateSessionBanner()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
-              <option value="محاضرة 1">محاضرة 1</option>
-              <option value="محاضرة 2">محاضرة 2</option>
-              <option value="محاضرة 3">محاضرة 3</option>
-              <option value="محاضرة 4">محاضرة 4</option>
             </select>
           </div>
 
@@ -205,7 +205,7 @@
       <div class="glass-card p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <h3 class="text-base md:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-            <span>🔍</span> قارئ الأسماء والحماية الذكية للشعب
+            <span>🔍</span> قارئ الأسماء والحماية الذكية (حسب المرحلة المختارة)
           </h3>
           <div class="flex flex-wrap gap-2 text-xs font-bold">
             <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800"><span id="statTotal">0</span> طالب</span>
@@ -222,7 +222,7 @@
                 <th class="p-2.5 border border-blue-900">ت</th>
                 <th class="p-2.5 border border-blue-900">باركود الطالب</th>
                 <th class="p-2.5 border border-blue-900 text-right">اسم الطالب الرباعي</th>
-                <th class="p-2.5 border border-blue-900">الشعبة / الدراسة</th>
+                <th class="p-2.5 border border-blue-900">المرحلة / الشعبة / الدراسة</th>
                 <th class="p-2.5 border border-blue-900">حالة المطابقة</th>
               </tr>
             </thead>
@@ -291,9 +291,15 @@
         </div>
         <div id="importStatus" class="hidden p-3 rounded-xl text-xs md:text-sm font-bold"></div>
 
-        <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-2">
           <input id="stBarcode" type="text" placeholder="باركود الطالب (مثال: 1990100)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
           <input id="stName" type="text" placeholder="اسم الطالب الرباعي" class="md:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+          <select id="stStage" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none">
+            <option value="المرحلة الأولى">المرحلة الأولى</option>
+            <option value="المرحلة الثانية">المرحلة الثانية</option>
+            <option value="المرحلة الثالثة">المرحلة الثالثة</option>
+            <option value="المرحلة الرابعة">المرحلة الرابعة</option>
+          </select>
           <select id="stSection" class="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none">
             <option value="شعبة أ">شعبة أ</option>
             <option value="شعبة ب">شعبة ب</option>
@@ -314,6 +320,7 @@
                 <th class="p-2 border border-blue-900">ت</th>
                 <th class="p-2 border border-blue-900">رقم الطالب / الباركود</th>
                 <th class="p-2 border border-blue-900 text-right">اسم الطالب الرباعي</th>
+                <th class="p-2 border border-blue-900">المرحلة</th>
                 <th class="p-2 border border-blue-900">الشعبة</th>
                 <th class="p-2 border border-blue-900">الدراسة</th>
                 <th class="p-2 border border-blue-900">إجراء</th>
@@ -334,99 +341,13 @@
           <input id="scriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/XXXXXXXX/exec"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500">
         </div>
-
         <div class="flex flex-wrap gap-2">
           <button onclick="saveSyncUrl()" class="px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold">💾 حفظ رابط المزامنة</button>
           <button onclick="syncNow()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">🔄 مزامنة السجلات غير المرسلة الآن</button>
           <button onclick="syncStudentsFromSheet(false)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">⬇️ سحب الأسماء من Google Sheets</button>
           <button onclick="exportPendingCSV()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">⬇️ تحميل CSV جاهز للّصق</button>
         </div>
-
         <div id="syncMsg" class="text-sm font-bold text-blue-900"></div>
-
-        <div class="mt-4 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-400">كود Google Apps Script الجاهز:</span>
-            <button onclick="copyScript()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold">📋 نسخ الكود</button>
-          </div>
-          <pre id="appsScriptCode" class="overflow-x-auto leading-relaxed font-mono text-[11px]" dir="ltr">function doPost(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName('ردود_الرابط');
-    if (!sheet) {
-      sheet = ss.insertSheet('ردود_الرابط');
-      sheet.appendRow([
-        'الطابع الزمني',
-        'رقم الطالب / الباركود',
-        'اسم المادة',
-        'الشهر',
-        'المحاضرة / الأسبوع',
-        'ساعات الغياب',
-        'ملاحظات'
-      ]);
-    }
-
-    var raw = e.postData ? e.postData.contents : '[]';
-    var data = JSON.parse(raw);
-    var rows = Array.isArray(data) ? data : [data];
-
-    rows.forEach(function(r) {
-      sheet.appendRow([
-        r.timestamp || new Date(),
-        String(r.barcode || '').trim(),
-        r.sheetCode || 'المادة_1',
-        r.month || 'الشهر الأول',
-        r.week || 'أ1/م1',
-        Number(r.hours || 2),
-        r.note || ''
-      ]);
-    });
-
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: 'ok', count: rows.length }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: 'error', message: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-function doGet(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var stSheet = ss.getSheetByName('قاعدة الطلبة');
-    var students = [];
-
-    if (stSheet) {
-      var values = stSheet.getDataRange().getValues();
-      for (var i = 1; i < values.length; i++) {
-        var barcode = String(values[i][0] || '').trim();
-        var name = String(values[i][1] || '').trim();
-        if (!barcode || !name) continue;
-        students.push({
-          barcode: barcode,
-          name: name,
-          section: String(values[i][2] || 'شعبة أ').trim(),
-          study: String(values[i][3] || 'صباحي').trim()
-        });
-      }
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        status: 'online',
-        department: 'قسم تقنيات الإدارة القانونية',
-        students: students
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: 'error', message: err.message, students: [] }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}</pre>
-        </div>
       </div>
     </section>
 
@@ -434,7 +355,7 @@ function doGet(e) {
 
   <script>
     const LS_SUBJECTS = 'legal_admin_subjects_v1';
-    const LS_STUDENTS = 'legal_admin_students_v2';
+    const LS_STUDENTS = 'legal_admin_students_v3';
     const LS_RECORDS  = 'legal_admin_records_v1';
     const LS_SYNC_URL = 'legal_admin_sync_url_v2';
 
@@ -451,11 +372,11 @@ function doGet(e) {
     ];
 
     const DEFAULT_STUDENTS = [
-      { barcode: '1990100', name: 'آية مهدي صاحب اسماعيل الجمالي', section: 'شعبة أ', study: 'صباحي' },
-      { barcode: '1990101', name: 'أحمد مؤيد جوده براهان الحسيني', section: 'شعبة أ', study: 'صباحي' },
-      { barcode: '1990102', name: 'أديان قصي عبد الامير ظاهر', section: 'شعبة أ', study: 'صباحي' },
-      { barcode: '1990103', name: 'اسراء امين قاسم حميد', section: 'شعبة ب', study: 'صباحي' },
-      { barcode: '1990104', name: 'احمد عادل رزاق ناجي', section: 'شعبة أ', study: 'مسائي' }
+      { barcode: '1990100', name: 'آية مهدي صاحب اسماعيل الجمالي', stage: 'المرحلة الأولى', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990101', name: 'أحمد مؤيد جوده براهان الحسيني', stage: 'المرحلة الثانية', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990102', name: 'أديان قصي عبد الامير ظاهر', stage: 'المرحلة الثالثة', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990103', name: 'اسراء امين قاسم حميد', stage: 'المرحلة الرابعة', section: 'شعبة ب', study: 'صباحي' },
+      { barcode: '1990104', name: 'احمد عادل رزاق ناجي', stage: 'المرحلة الأولى', section: 'شعبة أ', study: 'مسائي' }
     ];
 
     let subjects = JSON.parse(localStorage.getItem(LS_SUBJECTS) || 'null') || DEFAULT_SUBJECTS;
@@ -477,7 +398,13 @@ function doGet(e) {
         const res = await fetch(url);
         const data = await res.json();
         if (data && Array.isArray(data.students) && data.students.length > 0) {
-          students = data.students;
+          students = data.students.map(st => ({
+            barcode: String(st.barcode || '').trim(),
+            name: String(st.name || '').trim(),
+            section: String(st.section || 'شعبة أ').trim(),
+            study: String(st.study || 'صباحي').trim(),
+            stage: String(st.stage || 'المرحلة الأولى').trim()
+          }));
           localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
           renderStudents();
           processBarcodes();
@@ -573,19 +500,19 @@ function doGet(e) {
       const sys = document.getElementById('selSystem').value;
       const subjCode = document.getElementById('selSubject').value;
       const subjObj = subjects.find(s => s.code === subjCode) || { code: subjCode, name: subjCode };
+      const stage = document.getElementById('selStage').value;
       const section = document.getElementById('selSection').value;
       const study = document.getElementById('selStudyType').value;
       const month = document.getElementById('selMonth').value;
       const week = document.getElementById('selWeek').value;
-      const lecture = document.getElementById('selLecture').value;
       const hours = Number(document.getElementById('selHours').value);
-      return { sys, subjCode: subjObj.code, subjName: subjObj.name, section, study, month, week, lecture, hours };
+      return { sys, subjCode: subjObj.code, subjName: subjObj.name, stage, section, study, month, week, hours };
     }
 
     function updateSessionBanner() {
       const s = getSessionInfo();
       document.getElementById('sessionBanner').textContent =
-        `${s.sys} / ${s.subjName} (${s.subjCode}) / ${s.section} / ${s.study} / ${s.month} / ${s.week} / ${s.lecture} / (${s.hours} ساعة)`;
+        `${s.sys} / ${s.subjName} (${s.subjCode}) / ${s.stage} / ${s.section} / ${s.study} / ${s.month} / ${s.week} / (${s.hours} ساعة)`;
     }
 
     function parseCodes() {
@@ -611,33 +538,35 @@ function doGet(e) {
         return;
       }
 
-      tbody.innerHTML = codes.map((code, i) => {
-        const st = students.find(x => String(x.barcode).trim() === code);
-        let statusHtml = '', name = '—', secStudy = '—';
-        if (!st) {
-          unknown++;
-          statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-err">⚠️ غير مسجل</span>`;
+      const stageStudents = students.filter(x => (x.stage || 'المرحلة الأولى') === s.stage);
+
+      let rowsHtml = '';
+      let rowNum = 0;
+      codes.forEach(code => {
+        const st = stageStudents.find(x => String(x.barcode).trim() === code);
+        if (!st) return;
+        rowNum++;
+        const stStage = st.stage || 'المرحلة الأولى';
+        const details = `${stStage} / ${st.section} / ${st.study}`;
+        let statusHtml = '';
+        if (st.section === s.section && st.study === s.study) {
+          match++;
+          statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ok">✅ مطابق</span>`;
         } else {
-          name = st.name;
-          secStudy = `${st.section} / ${st.study}`;
-          if (st.section === s.section && st.study === s.study) {
-            match++;
-            statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ok">✅ مطابق</span>`;
-          } else {
-            mismatch++;
-            statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-warn">⚠️ مخالف للشعبة/الدراسة</span>`;
-          }
+          mismatch++;
+          statusHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-warn">⚠️ مخالف للشعبة/الدراسة</span>`;
         }
-        return `<tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="p-2 text-center font-bold">${i + 1}</td>
+        rowsHtml += `<tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="p-2 text-center font-bold">${rowNum}</td>
           <td class="p-2 text-center font-mono font-bold text-blue-900">${code}</td>
-          <td class="p-2 text-right font-semibold">${name}</td>
-          <td class="p-2 text-center">${secStudy}</td>
+          <td class="p-2 text-right font-semibold">${st.name}</td>
+          <td class="p-2 text-center">${details}</td>
           <td class="p-2 text-center">${statusHtml}</td>
         </tr>`;
-      }).join('');
+      });
 
-      document.getElementById('statTotal').textContent = codes.length;
+      tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="p-6 text-center text-slate-400 font-semibold">لا يوجد طلبة مطابقين لـ (${s.stage}) بين الباركودات المدخلة.</td></tr>`;
+      document.getElementById('statTotal').textContent = rowNum;
       document.getElementById('statMatch').textContent = match;
       document.getElementById('statMismatch').textContent = mismatch;
       document.getElementById('statUnknown').textContent = unknown;
@@ -654,22 +583,30 @@ function doGet(e) {
       const s = getSessionInfo();
       const now = new Date().toLocaleString('sv-SE');
 
-      const newRows = codes.map(code => {
-        const st = students.find(x => String(x.barcode).trim() === code);
-        return {
+      const stageStudents = students.filter(x => (x.stage || 'المرحلة الأولى') === s.stage);
+      const newRows = [];
+
+      codes.forEach(code => {
+        const st = stageStudents.find(x => String(x.barcode).trim() === code);
+        if (!st) return;
+        newRows.push({
           id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
           timestamp: now,
           barcode: code,
-          studentName: st ? st.name : 'غير مسجل',
+          studentName: st.name,
           sheetCode: s.subjCode,
           subjectName: s.subjName,
           month: s.month,
           week: s.week,
           hours: s.hours,
-          note: `${s.section} / ${s.study} / ${s.lecture}`,
+          note: `${s.stage} / ${s.section} / ${s.study}`,
           synced: false
-        };
+        });
       });
+
+      if (!newRows.length) {
+        return alert(`لا يوجد أي باركود مطابق لطلبة (${s.stage}).`);
+      }
 
       records = [...newRows, ...records];
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
@@ -730,17 +667,20 @@ function doGet(e) {
     }
 
     function renderStudents() {
-      document.getElementById('studentsCountTab').textContent = students.length;
+      const selectedStage = document.getElementById('selStage').value;
+      const filtered = students.filter(s => (s.stage || 'المرحلة الأولى') === selectedStage);
+      document.getElementById('studentsCountTab').textContent = filtered.length;
       const tbody = document.getElementById('studentsTableBody');
-      if (!students.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">لا يوجد طلبة مسجلين.</td></tr>`;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">لا يوجد طلبة مسجلين في (${selectedStage}).</td></tr>`;
         return;
       }
-      tbody.innerHTML = students.map((s, i) => `
+      tbody.innerHTML = filtered.map((s, i) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="p-2 text-center font-bold">${i + 1}</td>
           <td class="p-2 text-center font-mono font-bold text-blue-900">${s.barcode}</td>
           <td class="p-2 text-right font-semibold">${s.name}</td>
+          <td class="p-2 text-center">${s.stage || 'المرحلة الأولى'}</td>
           <td class="p-2 text-center">${s.section}</td>
           <td class="p-2 text-center">${s.study}</td>
           <td class="p-2 text-center">
@@ -753,11 +693,12 @@ function doGet(e) {
     function addStudent() {
       const barcode = document.getElementById('stBarcode').value.trim();
       const name = document.getElementById('stName').value.trim();
+      const stage = document.getElementById('stStage').value;
       const section = document.getElementById('stSection').value;
       const study = document.getElementById('stStudy').value;
       if (!barcode || !name) return alert('الرجاء إدخال الباركود واسم الطالب.');
       if (students.some(s => s.barcode === barcode)) return alert('هذا الباركود موجود مسبقاً.');
-      students.push({ barcode, name, section, study });
+      students.push({ barcode, name, stage, section, study });
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       document.getElementById('stBarcode').value = '';
       document.getElementById('stName').value = '';
@@ -806,7 +747,8 @@ function doGet(e) {
               barcode: String(r[0]).trim(),
               name: String(r[1]).trim(),
               section: String(r[2] || 'شعبة أ').trim(),
-              study: String(r[3] || 'صباحي').trim()
+              study: String(r[3] || 'صباحي').trim(),
+              stage: String(r[4] || 'المرحلة الأولى').trim()
             });
           }
           if (!imported.length) {
@@ -827,7 +769,7 @@ function doGet(e) {
     }
 
     function downloadStudentsTemplate() {
-      const csv = '\uFEFFرقم الطالب / الباركود,اسم الطالب الرباعي,الشعبة,الدراسة\n1990100,آية مهدي صاحب اسماعيل الجمالي,شعبة أ,صباحي\n';
+      const csv = '\uFEFFرقم الطالب / الباركود,اسم الطالب الرباعي,الشعبة,الدراسة,المرحلة\n1990100,آية مهدي صاحب اسماعيل الجمالي,شعبة أ,صباحي,المرحلة الأولى\n';
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -883,11 +825,6 @@ function doGet(e) {
       a.href = URL.createObjectURL(blob);
       a.download = 'ردود_الرابط.csv';
       a.click();
-    }
-
-    function copyScript() {
-      navigator.clipboard.writeText(document.getElementById('appsScriptCode').textContent);
-      alert('✅ تم نسخ كود Google Apps Script!');
     }
 
     async function toggleCamera() {
