@@ -163,7 +163,6 @@
           </div>
         </div>
 
-        <!-- Active Session Summary Bar -->
         <div class="mt-4 p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2">
           <div id="sessionBanner" class="text-xs md:text-sm font-bold text-blue-950"></div>
           <span id="sessionStatusText" class="text-xs font-bold px-2.5 py-1 rounded-full bg-white text-blue-900 border border-blue-200">
@@ -351,4 +350,423 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="saveSyncUrl()" class="px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold">💾 حفظ رابط المزامنة</button>
-          <button onclick="syncNow()" class="px-4 py-2 rounded-xl bg-emerald-6
+          <button onclick="syncNow()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">🔄 مزامنة السجلات غير المرسلة الآن</button>
+          <button onclick="syncStudentsFromSheet(false)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">⬇️ سحب الأسماء من Google Sheets</button>
+          <button onclick="exportPendingCSV()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">⬇️ تحميل CSV جاهز للّصق</button>
+        </div>
+        <div id="syncMsg" class="text-sm font-bold text-blue-900"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const LS_SUBJECTS = 'legal_admin_subjects_v1';
+    const LS_STUDENTS = 'legal_admin_students_v3';
+    const LS_RECORDS  = 'legal_admin_records_v1';
+    const LS_SYNC_URL = 'legal_admin_sync_url_v3';
+
+    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbw3kqV0c--EPJOwK6U_h2-jmcylhX6ZbI2NvGgKSPTtXhtN4845VE04oMRf9Dqcz_op/exec';
+
+    const DEFAULT_SUBJECTS = [
+      { code: 'المادة_1', name: 'المادة الأولى' },
+      { code: 'المادة_2', name: 'المدخل لدراسة القانون' },
+      { code: 'المادة_3', name: 'القانون الدستوري والنظم السياسية' },
+      { code: 'المادة_4', name: 'تاريخ القانون' },
+      { code: 'المادة_5', name: 'مبادئ الإدارة القانونية' },
+      { code: 'المادة_6', name: 'تطبيقات الحاسوب' },
+      { code: 'المادة_7', name: 'اللغة الإنجليزية / حقوق الإنسان' }
+    ];
+
+    const DEFAULT_STUDENTS = [
+      { barcode: '1990100', name: 'آية مهدي صاحب اسماعيل الجمالي', stage: 'المرحلة الأولى', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990101', name: 'أحمد مؤيد جوده براهان الحسيني', stage: 'المرحلة الثانية', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990102', name: 'أديان قصي عبد الامير ظاهر', stage: 'المرحلة الثالثة', section: 'شعبة أ', study: 'صباحي' },
+      { barcode: '1990103', name: 'اسراء امين قاسم حميد', stage: 'المرحلة الرابعة', section: 'شعبة ب', study: 'صباحي' },
+      { barcode: '1990104', name: 'احمد عادل رزاق ناجي', stage: 'المرحلة الأولى', section: 'شعبة أ', study: 'مسائي' }
+    ];
+
+    let subjects = JSON.parse(localStorage.getItem(LS_SUBJECTS) || 'null') || DEFAULT_SUBJECTS;
+    let students = JSON.parse(localStorage.getItem(LS_STUDENTS) || 'null') || DEFAULT_STUDENTS;
+    let records  = JSON.parse(localStorage.getItem(LS_RECORDS)  || '[]');
+    let syncUrl  = localStorage.getItem(LS_SYNC_URL) || DEFAULT_SYNC_URL;
+
+    let cameraStream = null;
+    let scanInterval = null;
+
+    function showImportStatus(msg, ok = true) {
+      const el = document.getElementById('importStatus');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `p-3 rounded-xl text-xs md:text-sm font-bold ${ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function syncStudentsFromSheet(silent = true) {
+      const url = (document.getElementById('scriptUrlInput') && document.getElementById('scriptUrlInput').value.trim()) || syncUrl;
+      if (!url || !navigator.onLine) {
+        if (!silent) showImportStatus('لا يوجد اتصال بالإنترنت حالياً لسحب الأسماء.', false);
+        return;
+      }
+      try {
+        if (!silent) showImportStatus('جاري سحب قاعدة الطلبة من Google Sheets...', true);
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && Array.isArray(data.students) && data.students.length > 0) {
+          students = data.students.map(st => ({
+            barcode: String(st.barcode || '').trim(),
+            name: String(st.name || '').trim(),
+            section: String(st.section || 'شعبة أ').trim(),
+            study: String(st.studyType || st.study || 'صباحي').trim(),
+            stage: String(st.stage || 'المرحلة الأولى').trim()
+          }));
+          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+          renderStudents();
+          processBarcodes();
+          if (!silent) showImportStatus(`✅ تم تحديث قاعدة الطلبة تلقائياً (${students.length} طالب).`, true);
+        } else if (!silent) {
+          showImportStatus('⚠️ تم الاتصال لكن ورقة الطلبة فارغة أو اسم الورقة غير مطابق.', false);
+        }
+      } catch (err) {
+        if (!silent) showImportStatus('❌ تعذر سحب الأسماء: ' + err.message, false);
+      }
+    }
+
+    function init() {
+      renderSubjects();
+      renderStudents();
+      renderMonthly();
+      updateSessionBanner();
+      document.getElementById('scriptUrlInput').value = syncUrl;
+      updateOnlineBadge();
+      window.addEventListener('online', () => { updateOnlineBadge(); syncStudentsFromSheet(true); });
+      window.addEventListener('offline', updateOnlineBadge);
+      if (navigator.onLine) syncStudentsFromSheet(true);
+    }
+
+    function updateOnlineBadge() {
+      const b = document.getElementById('onlineBadge');
+      if (navigator.onLine) {
+        b.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5';
+        b.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل';
+      } else {
+        b.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40 flex items-center gap-1.5';
+        b.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> بدون إنترنت (حفظ محلي)';
+      }
+    }
+
+    function switchTab(name) {
+      ['scan', 'monthly', 'students', 'sync'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'monthly') renderMonthly();
+      if (name === 'students') renderStudents();
+    }
+
+    function renderSubjects() {
+      const sel = document.getElementById('selSubject');
+      const prev = sel.value;
+      sel.innerHTML = subjects.map(s => `<option value="${s.code}">${s.name} (${s.code})</option>`).join('');
+      if (prev && subjects.some(s => s.code === prev)) sel.value = prev;
+    }
+
+    function saveSubjects() {
+      localStorage.setItem(LS_SUBJECTS, JSON.stringify(subjects));
+      renderSubjects();
+      updateSessionBanner();
+    }
+
+    function addSubject() {
+      const name = prompt('اكتب اسم المادة الدراسية الجديدة:');
+      if (!name || !name.trim()) return;
+      const code = prompt('اكتب كود ورقة الإكسل المطابقة (مثال: المادة_1 إلى المادة_7):', `المادة_${Math.min(7, subjects.length + 1)}`);
+      if (!code || !code.trim()) return;
+      subjects.push({ code: code.trim(), name: name.trim() });
+      saveSubjects();
+    }
+
+    function editSubject() {
+      const sel = document.getElementById('selSubject');
+      const idx = subjects.findIndex(s => s.code === sel.value);
+      if (idx === -1) return;
+      const newName = prompt('تعديل اسم المادة:', subjects[idx].name);
+      if (!newName || !newName.trim()) return;
+      subjects[idx].name = newName.trim();
+      saveSubjects();
+    }
+
+    function deleteSubject() {
+      if (subjects.length <= 1) return alert('لا يمكن حذف آخر مادة.');
+      const sel = document.getElementById('selSubject');
+      if (!confirm('هل تريد حذف هذه المادة من القائمة؟')) return;
+      subjects = subjects.filter(s => s.code !== sel.value);
+      saveSubjects();
+    }
+
+    function getSessionInfo() {
+      const sys = document.getElementById('selSystem').value;
+      const subjCode = document.getElementById('selSubject').value;
+      const subjObj = subjects.find(s => s.code === subjCode) || { code: subjCode, name: subjCode };
+      const stage = document.getElementById('selStage').value;
+      const section = document.getElementById('selSection').value;
+      const study = document.getElementById('selStudyType').value;
+      const month = document.getElementById('selMonth').value;
+      const week = `${document.getElementById('selWeek').value}/${document.getElementById('selLecture').value}`;
+      const hours = Number(document.getElementById('selHours').value);
+      return { sys, subjCode: subjObj.code, subjName: subjObj.name, stage, section, study, month, week, hours };
+    }
+
+    function updateSessionBanner() {
+      const s = getSessionInfo();
+      document.getElementById('sessionBanner').textContent =
+        `${s.sys} / ${s.subjName} (${s.subjCode}) / ${s.stage} / ${s.section} / ${s.study} / ${s.month} / ${s.week} / (${s.hours} ساعة)`;
+    }
+
+    function parseCodes() {
+      const raw = document.getElementById('barcodeInput').value;
+      return [...new Set(raw.split(/[\s,;\n\r]+/).map(x => x.trim()).filter(Boolean))];
+    }
+
+    function processBarcodes() {
+      const codes = parseCodes();
+      document.getElementById('enteredCodesCount').textContent = codes.length;
+      const s = getSessionInfo();
+      let match = 0, mismatch = 0, unknown = 0;
+      const tbody = document.getElementById('previewTableBody');
+
+      if (!codes.length) {
+        ['statTotal','statMatch','statMismatch','statUnknown'].forEach(id => document.getElementById(id).textContent = '0');
+        tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-slate-400 font-semibold">الصق باركودات الطلبة أو امسحها بالكاميرا لعرض الأسماء وحالة المطابقة فوراً</td></tr>`;
+        return;
+      }
+
+      const stageStudents = students.filter(x => (x.stage || 'المرحلة الأولى') === s.stage);
+      let rowsHtml = '', rowNum = 0;
+      codes.forEach(code => {
+        const st = stageStudents.find(x => String(x.barcode).trim() === code);
+        if (!st) { unknown++; return; }
+        rowNum++;
+        const statusHtml = (st.section === s.section && st.study === s.study)
+          ? (match++, `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ok">✅ مطابق</span>`)
+          : (mismatch++, `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-warn">⚠️ مخالف للشعبة/الدراسة</span>`);
+        rowsHtml += `<tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="p-2 text-center font-bold">${rowNum}</td>
+          <td class="p-2 text-center font-mono font-bold text-blue-900">${code}</td>
+          <td class="p-2 text-right font-semibold">${st.name}</td>
+          <td class="p-2 text-center">${st.stage || 'المرحلة الأولى'} / ${st.section} / ${st.study}</td>
+          <td class="p-2 text-center">${statusHtml}</td>
+        </tr>`;
+      });
+
+      tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="p-6 text-center text-slate-400 font-semibold">لا يوجد طلبة مطابقين لـ (${s.stage}).</td></tr>`;
+      document.getElementById('statTotal').textContent = rowNum;
+      document.getElementById('statMatch').textContent = match;
+      document.getElementById('statMismatch').textContent = mismatch;
+      document.getElementById('statUnknown').textContent = unknown;
+    }
+
+    function clearInput() { document.getElementById('barcodeInput').value = ''; processBarcodes(); }
+
+    async function saveSession() {
+      const codes = parseCodes();
+      if (!codes.length) return alert('الرجاء إدخال باركود واحد على الأقل.');
+      const s = getSessionInfo();
+      const stageStudents = students.filter(x => (x.stage || 'المرحلة الأولى') === s.stage);
+      const now = new Date().toLocaleString('ar-IQ');
+      const newRecords = [];
+      codes.forEach(code => {
+        const st = stageStudents.find(x => String(x.barcode).trim() === code);
+        if (!st) return;
+        newRecords.push({
+          timestamp: now, barcode: code, name: st.name,
+          subject: s.subjCode, subjectName: s.subjName,
+          month: s.month, lecture: s.week, hours: s.hours,
+          notes: `${s.stage} - ${s.section} - ${s.study}`, synced: false
+        });
+      });
+      if (!newRecords.length) return alert(`لا يوجد باركود مطابق لطلبة (${s.stage}).`);
+      records.push(...newRecords);
+      localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+      renderMonthly();
+      if (navigator.onLine && syncUrl) await syncNow();
+      else alert(`تم حفظ ${newRecords.length} سجل محلياً.`);
+      clearInput();
+    }
+
+    async function syncNow() {
+      const pending = records.filter(r => !r.synced);
+      const syncMsg = document.getElementById('syncMsg');
+      if (!pending.length) { if (syncMsg) syncMsg.textContent = '✅ جميع السجلات متزامنة بالفعل.'; return; }
+      if (!syncUrl) return alert('يرجى إدخال رابط Google Apps Script.');
+      if (!navigator.onLine) return alert('لا يوجد اتصال بالإنترنت.');
+      try {
+        if (syncMsg) syncMsg.textContent = `جاري إرسال ${pending.length} سجل...`;
+        const res = await fetch(syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ records: pending }) });
+        const data = await res.json();
+        if (data && data.status === 'ok') {
+          records.forEach(r => r.synced = true);
+          localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+          renderMonthly();
+          if (syncMsg) syncMsg.textContent = `✅ تمت مزامنة ${data.saved || pending.length} سجل بنجاح!`;
+          alert(`✅ تم إرسال ${data.saved || pending.length} سجل بنجاح.`);
+        }
+      } catch (err) {
+        if (syncMsg) syncMsg.textContent = '❌ تعذرت المزامنة: ' + err.message;
+        alert('تعذرت المزامنة: ' + err.message);
+      }
+    }
+
+    function renderMonthly() {
+      const tbody = document.getElementById('monthlyTableBody');
+      if (!tbody) return;
+      if (!records.length) { tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400">لا توجد جلسات محفوظة بعد.</td></tr>`; return; }
+      tbody.innerHTML = records.slice().reverse().map((r, i) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
+          <td class="p-2 font-bold">${records.length - i}</td>
+          <td class="p-2 text-xs">${r.timestamp}</td>
+          <td class="p-2 font-mono font-bold">${r.barcode}</td>
+          <td class="p-2 text-right font-semibold">${r.name}</td>
+          <td class="p-2">${r.subjectName || r.subject} (${r.subject})</td>
+          <td class="p-2">${r.month}</td>
+          <td class="p-2 font-bold text-blue-900">${r.lecture}</td>
+          <td class="p-2">${r.hours}</td>
+          <td class="p-2">${r.synced ? '<span class="px-2 py-0.5 rounded-full text-xs badge-ok">✅ تم الإرسال</span>' : '<span class="px-2 py-0.5 rounded-full text-xs badge-warn">⏳ بانتظار المزامنة</span>'}</td>
+        </tr>`).join('');
+    }
+
+    function clearAllSessions() {
+      if (!confirm('هل تريد مسح السجل المحلي بالكامل؟')) return;
+      records = []; localStorage.setItem(LS_RECORDS, JSON.stringify(records)); renderMonthly();
+    }
+
+    function renderStudents() {
+      const stage = document.getElementById('selStage').value;
+      const filtered = students.filter(s => (s.stage || 'المرحلة الأولى') === stage);
+      document.getElementById('studentsCountTab').textContent = filtered.length;
+      const tbody = document.getElementById('studentsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = filtered.length ? filtered.map((st, idx) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
+          <td class="p-2 font-bold">${idx + 1}</td>
+          <td class="p-2 font-mono font-bold text-blue-900">${st.barcode}</td>
+          <td class="p-2 text-right font-semibold">${st.name}</td>
+          <td class="p-2">${st.stage}</td>
+          <td class="p-2">${st.section}</td>
+          <td class="p-2">${st.study}</td>
+          <td class="p-2"><button onclick="deleteStudent('${st.barcode}')" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-xs font-bold hover:bg-rose-200">حذف</button></td>
+        </tr>`).join('') : `<tr><td colspan="7" class="p-6 text-center text-slate-400">لا يوجد طلبة مسجلين في (${stage}).</td></tr>`;
+    }
+
+    function addStudent() {
+      const barcode = document.getElementById('stBarcode').value.trim();
+      const name = document.getElementById('stName').value.trim();
+      if (!barcode || !name) return alert('الرجاء إدخال الباركود واسم الطالب.');
+      students.push({
+        barcode, name,
+        stage: document.getElementById('stStage').value,
+        section: document.getElementById('stSection').value,
+        study: document.getElementById('stStudy').value
+      });
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      document.getElementById('stBarcode').value = '';
+      document.getElementById('stName').value = '';
+      renderStudents(); processBarcodes();
+    }
+
+    function deleteStudent(barcode) {
+      if (!confirm('حذف الطالب من القاعدة المحلية؟')) return;
+      students = students.filter(s => String(s.barcode) !== String(barcode));
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      renderStudents(); processBarcodes();
+    }
+
+    function resetDemoStudents() {
+      students = [...DEFAULT_STUDENTS];
+      localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+      renderStudents(); processBarcodes();
+    }
+
+    function saveSyncUrl() {
+      syncUrl = document.getElementById('scriptUrlInput').value.trim();
+      localStorage.setItem(LS_SYNC_URL, syncUrl);
+      document.getElementById('syncMsg').textContent = '✅ تم حفظ رابط المزامنة بنجاح.';
+    }
+
+    function exportPendingCSV() {
+      if (!records.length) return alert('لا توجد سجلات لتصديرها.');
+      const header = ['الطابع الزمني', 'رقم الطالب / الباركود', 'اسم المادة', 'الشهر', 'المحاضرة / الأسبوع', 'ساعات الغياب', 'ملاحظات'];
+      const rows = records.map(r => [r.timestamp, r.barcode, r.subject, r.month, r.lecture, r.hours, r.notes || '']);
+      const csv = '\uFEFF' + [header, ...rows].map(e => e.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'attendance_export.csv'; a.click();
+    }
+
+    function downloadStudentsTemplate() {
+      const csv = '\uFEFFbarcode,name,stage,section,study\n1990100,الاسم الرباعي,المرحلة الأولى,شعبة أ,صباحي\n';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'students_template.csv'; a.click();
+    }
+
+    function importStudentsFromFile(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(e.target.result, { type: 'binary' });
+          const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+          if (!json.length) return showImportStatus('الملف فارغ.', false);
+          students = json.map(r => ({
+            barcode: String(r.barcode || r['رقم الطالب'] || r['الباركود'] || '').trim(),
+            name: String(r.name || r['اسم الطالب'] || r['الاسم'] || '').trim(),
+            stage: String(r.stage || r['المرحلة'] || 'المرحلة الأولى').trim(),
+            section: String(r.section || r['الشعبة'] || 'شعبة أ').trim(),
+            study: String(r.study || r['الدراسة'] || 'صباحي').trim()
+          })).filter(s => s.barcode && s.name);
+          localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
+          renderStudents(); processBarcodes();
+          showImportStatus(`✅ تم استيراد ${students.length} طالب بنجاح.`, true);
+        } catch (err) { showImportStatus('❌ خطأ: ' + err.message, false); }
+      };
+      reader.readAsBinaryString(file);
+    }
+
+    async function toggleCamera() {
+      const box = document.getElementById('cameraBox');
+      if (!box.classList.contains('hidden')) return stopCamera();
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = cameraStream;
+        box.classList.remove('hidden');
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector();
+          scanInterval = setInterval(async () => {
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes.length) {
+                const input = document.getElementById('barcodeInput');
+                const val = barcodes[0].rawValue.trim();
+                if (!input.value.includes(val)) {
+                  input.value = (input.value ? input.value + '\n' : '') + val;
+                  processBarcodes();
+                }
+              }
+            } catch {}
+          }, 600);
+        }
+      } catch (err) { alert('تعذر فتح الكاميرا: ' + err.message); }
+    }
+
+    function stopCamera() {
+      if (scanInterval) clearInterval(scanInterval);
+      if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+      document.getElementById('cameraBox').classList.add('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
