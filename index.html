@@ -461,6 +461,10 @@
       window.addEventListener('online', () => { updateOnlineBadge(); syncStudentsFromSheet(true); });
       window.addEventListener('offline', updateOnlineBadge);
       if (navigator.onLine) syncStudentsFromSheet(true);
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
     }
 
     function updateOnlineBadge() {
@@ -562,55 +566,70 @@
         return;
       }
 
-      const stageStudents = students.filter(x => (x.stage || 'المرحلة الأولى') === s.stage);
       let rowsHtml = '', rowNum = 0;
 
       codes.forEach(code => {
-        const st = stageStudents.find(x => String(x.barcode).trim() === code) || students.find(x => String(x.barcode).trim() === code);
         rowNum++;
-        if (!st) {
+        const st = students.find(x => x.barcode === code);
+        if (st) {
+          presentCount++;
+          const secWarn = (s.section !== 'الكل' && st.section !== s.section);
+          rowsHtml += `
+            <tr class="${secWarn ? 'bg-amber-50' : 'bg-white'} hover:bg-slate-50 border-b border-slate-100">
+              <td class="p-2.5 text-center font-bold">${rowNum}</td>
+              <td class="p-2.5 text-center font-mono font-bold text-blue-900">${code}</td>
+              <td class="p-2.5 font-bold text-slate-900">${st.name}</td>
+              <td class="p-2.5 text-center text-xs text-slate-600">${st.stage} / ${st.section} / ${st.study}</td>
+              <td class="p-2.5 text-center">
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold ${secWarn ? 'badge-warn' : 'badge-ok'}">
+                  ${secWarn ? '⚠️ حاضر (شعبة مختلفة)' : '✅ حاضر'}
+                </span>
+              </td>
+            </tr>`;
+        } else {
           unknown++;
-          rowsHtml += `<tr class="border-b border-rose-100 bg-rose-50/40">
-            <td class="p-2 text-center font-bold">${rowNum}</td>
-            <td class="p-2 text-center font-mono font-bold text-rose-800">${code}</td>
-            <td class="p-2 text-right font-semibold text-rose-700">طالب غير مسجل بقاعدة البيانات</td>
-            <td class="p-2 text-center text-slate-500">—</td>
-            <td class="p-2 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-err">⚠️ غير مسجل</span></td>
-          </tr>`;
-          return;
+          rowsHtml += `
+            <tr class="bg-rose-50/60 border-b border-rose-100">
+              <td class="p-2.5 text-center font-bold">${rowNum}</td>
+              <td class="p-2.5 text-center font-mono font-bold text-rose-800">${code}</td>
+              <td class="p-2.5 font-bold text-rose-700">طالب غير مسجل بالقاعدة المحلية</td>
+              <td class="p-2.5 text-center text-xs text-rose-600">${s.stage} / ${s.section} / ${s.study}</td>
+              <td class="p-2.5 text-center"><span class="px-2.5 py-1 rounded-full text-xs font-bold badge-err">⚠️ غير مسجل</span></td>
+            </tr>`;
         }
-        presentCount++;
-        rowsHtml += `<tr class="border-b border-slate-100 hover:bg-emerald-50/40">
-          <td class="p-2 text-center font-bold">${rowNum}</td>
-          <td class="p-2 text-center font-mono font-bold text-blue-900">${code}</td>
-          <td class="p-2 text-right font-semibold">${st.name}</td>
-          <td class="p-2 text-center">${st.stage || 'المرحلة الأولى'} / ${st.section || '—'} / ${st.study || '—'}</td>
-          <td class="p-2 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ok">✅ حاضر</span></td>
-        </tr>`;
       });
 
-      tbody.innerHTML = rowsHtml;
       document.getElementById('statTotal').textContent = codes.length;
       document.getElementById('statMatch').textContent = presentCount;
       document.getElementById('statUnknown').textContent = unknown;
+      tbody.innerHTML = rowsHtml;
+    }
+
+    function clearInput() {
+      document.getElementById('barcodeInput').value = '';
+      processBarcodes();
     }
 
     function saveSession() {
       const codes = parseCodes();
-      if (!codes.length) return alert('الرجاء إدخال أو مسح باركود طالب واحد على الأقل قبل الحفظ.');
+      if (!codes.length) return alert('الرجاء إدخال أو مسح باركود واحد على الأقل.');
       const s = getSessionInfo();
-      const ts = new Date().toLocaleString('ar-IQ');
+      const nowStr = new Date().toLocaleString('ar-IQ');
 
       codes.forEach(code => {
-        const st = students.find(x => String(x.barcode).trim() === code);
+        const st = students.find(x => x.barcode === code);
         records.unshift({
-          id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-          timestamp: ts,
+          id: Date.now() + Math.random().toString(36).slice(2, 6),
+          timestamp: nowStr,
           barcode: code,
           name: st ? st.name : 'غير مسجل',
-          subject: s.subjCode,
-          subjectName: s.subjName,
+          system: s.sys,
           term: s.term,
+          subjectCode: s.subjCode,
+          subjectName: s.subjName,
+          stage: st ? st.stage : s.stage,
+          section: st ? st.section : (s.section === 'الكل' ? 'عام' : s.section),
+          studyType: st ? st.study : s.study,
           month: s.month,
           week: s.week,
           hours: s.hours,
@@ -620,68 +639,64 @@
       });
 
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
+      document.getElementById('sessionStatusText').textContent = `✅ تم حفظ ${codes.length} سجل حضور محلياً`;
       renderMonthly();
       clearInput();
-      alert(`✅ تم حفظ حضور ${codes.length} طالب بنجاح!`);
-      if (navigator.onLine) syncNow(true);
-    }
-
-    function clearInput() {
-      document.getElementById('barcodeInput').value = '';
-      processBarcodes();
+      if (navigator.onLine && syncUrl) {
+        syncNow(true);
+      }
     }
 
     function renderMonthly() {
       const tbody = document.getElementById('monthlyTableBody');
       if (!records.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-semibold">لا توجد جلسات محفوظة بعد.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 font-semibold">لا توجد سجلات محفوظة حالياً.</td></tr>`;
         return;
       }
       tbody.innerHTML = records.map((r, i) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="p-2 text-center font-bold">${i + 1}</td>
-          <td class="p-2 text-center text-xs">${r.timestamp}</td>
-          <td class="p-2 text-center font-mono font-bold text-blue-900">${r.barcode}</td>
-          <td class="p-2 font-semibold">${r.name}</td>
-          <td class="p-2 text-center">${r.subjectName || r.subject}</td>
-          <td class="p-2 text-center">${r.term ? r.term + ' / ' : ''}${r.month}</td>
+          <td class="p-2 text-center text-xs text-slate-500">${r.timestamp}</td>
+          <td class="p-2 text-center font-mono font-bold">${r.barcode}</td>
+          <td class="p-2 font-bold">${r.name}</td>
+          <td class="p-2 text-center">${r.subjectName}</td>
+          <td class="p-2 text-center">${r.term || ''} / ${r.month}</td>
           <td class="p-2 text-center">${r.week}</td>
-          <td class="p-2 text-center"><span class="px-2 py-0.5 rounded-full text-xs font-bold badge-ok">✅ ${r.status || 'حاضر'}</span></td>
-          <td class="p-2 text-center">${r.synced ? '✅ مزامن' : '⏳ معلق'}</td>
-        </tr>
-      `).join('');
+          <td class="p-2 text-center"><span class="px-2 py-0.5 rounded-full text-xs font-bold badge-ok">${r.status}</span></td>
+          <td class="p-2 text-center">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${r.synced ? 'badge-ok' : 'badge-warn'}">
+              ${r.synced ? 'تم الإرسال' : 'معلّق'}
+            </span>
+          </td>
+        </tr>`).join('');
     }
 
     function clearAllSessions() {
-      if (!confirm('هل أنت متأكد من مسح السجل المحلي بالكامل؟')) return;
+      if (!confirm('هل أنت متأكد من مسح جميع سجلات الحضور المحلية؟')) return;
       records = [];
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
       renderMonthly();
     }
 
     function renderStudents() {
-      const tbody = document.getElementById('studentsTableBody');
-      const stage = document.getElementById('selStage').value;
-      const filtered = students.filter(x => (x.stage || 'المرحلة الأولى') === stage);
       document.getElementById('studentsCountTab').textContent = students.length;
-
-      if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400 font-semibold">لا يوجد طلبة في ${stage}.</td></tr>`;
+      const tbody = document.getElementById('studentsTableBody');
+      if (!students.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400 font-semibold">لا يوجد طلبة في القاعدة المحلية.</td></tr>`;
         return;
       }
-      tbody.innerHTML = filtered.map((st, i) => `
+      tbody.innerHTML = students.map((st, i) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
           <td class="p-2 text-center font-bold">${i + 1}</td>
           <td class="p-2 text-center font-mono font-bold text-blue-900">${st.barcode}</td>
-          <td class="p-2 text-right font-semibold">${st.name}</td>
-          <td class="p-2 text-center">${st.stage}</td>
+          <td class="p-2 font-bold">${st.name}</td>
+          <td class="p-2 text-center">${st.stage || 'المرحلة الأولى'}</td>
           <td class="p-2 text-center">${st.section}</td>
           <td class="p-2 text-center">${st.study}</td>
           <td class="p-2 text-center">
-            <button onclick="deleteStudent('${st.barcode}')" class="px-2 py-1 rounded bg-rose-100 text-rose-800 text-xs font-bold hover:bg-rose-200">حذف</button>
+            <button onclick="deleteStudent('${st.barcode}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold hover:bg-rose-200">حذف</button>
           </td>
-        </tr>
-      `).join('');
+        </tr>`).join('');
     }
 
     function addStudent() {
@@ -691,7 +706,7 @@
       const section = document.getElementById('stSection').value;
       const study = document.getElementById('stStudy').value;
       if (!barcode || !name) return alert('الرجاء إدخال الباركود واسم الطالب.');
-      if (students.some(x => x.barcode === barcode)) return alert('هذا الباركود موجود مسبقاً.');
+      if (students.some(s => s.barcode === barcode)) return alert('هذا الباركود مسجل مسبقاً.');
       students.push({ barcode, name, stage, section, study });
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       document.getElementById('stBarcode').value = '';
@@ -702,56 +717,62 @@
 
     function deleteStudent(barcode) {
       if (!confirm('حذف هذا الطالب من القاعدة المحلية؟')) return;
-      students = students.filter(x => x.barcode !== barcode);
+      students = students.filter(s => s.barcode !== barcode);
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
       processBarcodes();
     }
 
     function resetDemoStudents() {
-      if (!confirm('استبدال القاعدة الحالية بالبيانات التجريبية؟')) return;
       students = [...DEFAULT_STUDENTS];
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
       processBarcodes();
-    }
-
-    function downloadStudentsTemplate() {
-      const csv = 'barcode,name,stage,section,study\n1990100,آية مهدي صاحب اسماعيل الجمالي,المرحلة الأولى,شعبة أ,صباحي\n';
-      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'students_template.csv';
-      a.click();
+      showImportStatus('✅ تم تحميل البيانات التجريبية بنجاح.', true);
     }
 
     function importStudentsFromFile(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = e => {
+      reader.onload = function(e) {
         try {
           const data = new Uint8Array(e.target.result);
-          const wb = XLSX.read(data, { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet);
-          if (!rows.length) return showImportStatus('الملف فارغ!', false);
-          students = rows.map(r => ({
-            barcode: String(r.barcode || r['رقم الطالب / الباركود'] || '').trim(),
-            name: String(r.name || r['اسم الطالب الرباعي واللقب'] || '').trim(),
-            stage: String(r.stage || r['المرحلة الدراسية'] || 'المرحلة الأولى').trim(),
-            section: String(r.section || r['الشعبة'] || 'شعبة أ').trim(),
-            study: String(r.study || r['نوع الدراسة'] || 'صباحي').trim()
-          })).filter(x => x.barcode && x.name);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+          const imported = [];
+          for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || !r[0] || !r[1]) continue;
+            imported.push({
+              barcode: String(r[0]).trim(),
+              name: String(r[1]).trim(),
+              stage: r[2] ? String(r[2]).trim() : 'المرحلة الأولى',
+              section: r[3] ? String(r[3]).trim() : 'شعبة أ',
+              study: r[4] ? String(r[4]).trim() : 'صباحي'
+            });
+          }
+          if (!imported.length) return showImportStatus('⚠️ لم يتم العثور على بيانات صالحة داخل الملف.', false);
+          students = imported;
           localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
           renderStudents();
           processBarcodes();
-          showImportStatus(`✅ تم استيراد ${students.length} طالب بنجاح!`, true);
+          showImportStatus(`✅ تم استيراد ${students.length} طالب بنجاح.`, true);
         } catch (err) {
-          showImportStatus('❌ خطأ في قراءة الملف: ' + err.message, false);
+          showImportStatus('❌ خطأ أثناء قراءة الملف: ' + err.message, false);
         }
       };
       reader.readAsArrayBuffer(file);
+    }
+
+    function downloadStudentsTemplate() {
+      const csv = '\uFEFFباركود الطالب,اسم الطالب الرباعي,المرحلة,الشعبة,الدراسة\n1990100,آية مهدي صاحب اسماعيل الجمالي,المرحلة الأولى,شعبة أ,صباحي\n';
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'students_template.csv';
+      a.click();
     }
 
     function saveSyncUrl() {
@@ -762,14 +783,16 @@
 
     async function syncNow(silent = false) {
       const pending = records.filter(r => !r.synced);
+      const msgEl = document.getElementById('syncMsg');
+      if (!syncUrl) {
+        if (!silent) msgEl.textContent = '⚠️ الرجاء إدخال وحفظ رابط Google Apps Script أولاً.';
+        return;
+      }
       if (!pending.length) {
-        if (!silent) document.getElementById('syncMsg').textContent = '✅ جميع السجلات متزامنة بالفعل.';
+        if (!silent) msgEl.textContent = '✅ جميع السجلات مُزامَنة بالفعل.';
         return;
       }
-      if (!navigator.onLine) {
-        if (!silent) document.getElementById('syncMsg').textContent = '⚠️ لا يوجد اتصال بالإنترنت حالياً.';
-        return;
-      }
+      if (!silent) msgEl.textContent = `جاري مزامنة ${pending.length} سجل...`;
       try {
         await fetch(syncUrl, {
           method: 'POST',
@@ -777,22 +800,25 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ records: pending })
         });
-        records.forEach(r => { r.synced = true; });
+        records.forEach(r => r.synced = true);
         localStorage.setItem(LS_RECORDS, JSON.stringify(records));
         renderMonthly();
-        if (!silent) document.getElementById('syncMsg').textContent = `✅ تم إرسال ${pending.length} سجل إلى Google Sheets.`;
+        if (!silent) msgEl.textContent = `✅ تم إرسال ${pending.length} سجل إلى Google Sheets بنجاح.`;
       } catch (err) {
-        if (!silent) document.getElementById('syncMsg').textContent = '❌ فشلت المزامنة: ' + err.message;
+        if (!silent) msgEl.textContent = '❌ تعذرت المزامنة: ' + err.message;
       }
     }
 
     function exportPendingCSV() {
-      const header = 'الطابع الزمني,باركود الطالب,اسم الطالب,المادة,الفصل,الشهر,الأسبوع/المحاضرة,الساعات,الحالة\n';
-      const rows = records.map(r => `"${r.timestamp}","${r.barcode}","${r.name}","${r.subject}","${r.term || ''}","${r.month}","${r.week}","${r.hours}","${r.status || 'حاضر'}"`).join('\n');
+      if (!records.length) return alert('لا توجد سجلات لتصديرها.');
+      const header = 'الطابع الزمني,باركود الطالب,اسم الطالب,النظام,الفصل,كود المادة,اسم المادة,المرحلة,الشعبة,الدراسة,الشهر,الأسبوع/المحاضرة,الساعات,الحالة\n';
+      const rows = records.map(r =>
+        `"${r.timestamp}","${r.barcode}","${r.name}","${r.system}","${r.term || ''}","${r.subjectCode}","${r.subjectName}","${r.stage}","${r.section}","${r.studyType}","${r.month}","${r.week}","${r.hours}","${r.status}"`
+      ).join('\n');
       const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'attendance_log.csv';
+      a.download = `attendance_legal_${Date.now()}.csv`;
       a.click();
     }
 
@@ -804,26 +830,25 @@
         const video = document.getElementById('cameraVideo');
         video.srcObject = cameraStream;
         box.classList.remove('hidden');
-
         if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector({ formats: ['code_128', 'code_39', 'qr_code', 'ean_13'] });
+          const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13'] });
           scanInterval = setInterval(async () => {
             try {
               const barcodes = await detector.detect(video);
               if (barcodes.length) {
-                const val = barcodes[0].rawValue.trim();
-                const current = parseCodes();
-                if (!current.includes(val)) {
-                  const ta = document.getElementById('barcodeInput');
-                  ta.value = (ta.value ? ta.value + '\n' : '') + val;
+                const code = barcodes[0].rawValue.trim();
+                const ta = document.getElementById('barcodeInput');
+                const existing = parseCodes();
+                if (!existing.includes(code)) {
+                  ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + code;
                   processBarcodes();
                 }
               }
             } catch (_) {}
-          }, 500);
+          }, 700);
         }
       } catch (err) {
-        alert('تعذر فتح الكاميرا: ' + err.message);
+        alert('تعذر تشغيل الكاميرا: ' + err.message);
       }
     }
 
