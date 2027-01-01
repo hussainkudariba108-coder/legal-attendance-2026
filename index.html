@@ -35,6 +35,9 @@
         </p>
       </div>
       <div class="flex items-center gap-2">
+        <button id="soundToggleBtn" onclick="toggleSound()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 transition">
+          🔊 الصوت: مفعل
+        </button>
         <span id="onlineBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
         </span>
@@ -184,7 +187,7 @@
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">🟢 فعال</span>
         </div>
 
-        <textarea id="barcodeInput" rows="4" oninput="processBarcodes()"
+        <textarea id="barcodeInput" rows="4" oninput="processBarcodes(true)"
           placeholder="الصق باركودات الطلبة هنا (كل كود بسطر أو مفصولة بمسافة)&#10;أو اكتب الكود ثم اضغط Enter&#10;مثال: 1990100"
           class="w-full rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200 p-3.5 text-sm md:text-base font-mono outline-none transition"></textarea>
 
@@ -207,7 +210,7 @@
 
         <div id="cameraBox" class="hidden mt-4 p-4 rounded-xl bg-slate-900 text-white text-center space-y-2">
           <video id="cameraVideo" class="mx-auto max-h-60 rounded-lg border border-slate-700" autoplay playsinline></video>
-          <p class="text-xs text-slate-300">وجّه الكاميرا نحو باركود الطالب — يتم المسح تلقائياً بدون تكرار.</p>
+          <p class="text-xs text-slate-300">وجّه الكاميرا نحو باركود الطالب — يتم المسح تلقائياً مع تنبيه صوتي بدون تكرار.</p>
           <button onclick="stopCamera()" class="px-3 py-1 rounded-lg bg-rose-600 text-xs font-bold">إغلاق الكاميرا</button>
         </div>
       </div>
@@ -368,6 +371,7 @@
     const LS_STUDENTS = 'legal_admin_students_v3';
     const LS_RECORDS  = 'legal_admin_records_v1';
     const LS_SYNC_URL = 'legal_admin_sync_url_v3';
+    const LS_SOUND    = 'legal_admin_sound_enabled';
 
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbw3kqV0c--EPJOwK6U_h2-jmcylhX6ZbI2NvGgKSPTtXhtN4845VE04oMRf9Dqcz_op/exec';
 
@@ -399,9 +403,57 @@
     let students = JSON.parse(localStorage.getItem(LS_STUDENTS) || 'null') || DEFAULT_STUDENTS;
     let records  = JSON.parse(localStorage.getItem(LS_RECORDS)  || '[]');
     let syncUrl  = localStorage.getItem(LS_SYNC_URL) || DEFAULT_SYNC_URL;
+    let soundEnabled = localStorage.getItem(LS_SOUND) !== 'false';
+    let lastKnownCodesCount = 0;
 
     let cameraStream = null;
     let scanInterval = null;
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem(LS_SOUND, soundEnabled ? 'true' : 'false');
+      updateSoundBtn();
+      if (soundEnabled) playBeep('ok');
+    }
+
+    function updateSoundBtn() {
+      const btn = document.getElementById('soundToggleBtn');
+      if (!btn) return;
+      if (soundEnabled) {
+        btn.textContent = '🔊 الصوت: مفعل';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 transition';
+      } else {
+        btn.textContent = '🔇 الصوت: مكتوم';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-400/40 transition';
+      }
+    }
+
+    function playBeep(type = 'ok') {
+      if (!soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === 'ok') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(950, ctx.currentTime);
+          gain.gain.setValueAtTime(0.25, ctx.currentTime);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.12);
+          if (navigator.vibrate) navigator.vibrate(80);
+        } else {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(280, ctx.currentTime);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.25);
+          if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+        }
+      } catch (_) {}
+    }
 
     function updateMonthsBySystem() {
       const sys = document.getElementById('selSystem').value;
@@ -440,7 +492,7 @@
           }));
           localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
           renderStudents();
-          processBarcodes();
+          processBarcodes(false);
           if (!silent) showImportStatus(`✅ تم تحديث قاعدة الطلبة تلقائياً (${students.length} طالب).`, true);
         } else if (!silent) {
           showImportStatus('⚠️ تم الاتصال لكن ورقة الطلبة فارغة أو اسم الورقة غير مطابق.', false);
@@ -451,6 +503,7 @@
     }
 
     function init() {
+      updateSoundBtn();
       updateMonthsBySystem();
       renderSubjects();
       renderStudents();
@@ -553,12 +606,19 @@
       return [...new Set(raw.split(/[\s,;\n\r]+/).map(x => x.trim()).filter(Boolean))];
     }
 
-    function processBarcodes() {
+    function processBarcodes(withSound = false) {
       const codes = parseCodes();
       document.getElementById('enteredCodesCount').textContent = codes.length;
       const s = getSessionInfo();
       let presentCount = 0, unknown = 0;
       const tbody = document.getElementById('previewTableBody');
+
+      if (withSound && codes.length > lastKnownCodesCount) {
+        const lastCode = codes[codes.length - 1];
+        const found = students.find(x => x.barcode === lastCode);
+        playBeep(found ? 'ok' : 'err');
+      }
+      lastKnownCodesCount = codes.length;
 
       if (!codes.length) {
         ['statTotal', 'statMatch', 'statUnknown'].forEach(id => document.getElementById(id).textContent = '0');
@@ -607,7 +667,8 @@
 
     function clearInput() {
       document.getElementById('barcodeInput').value = '';
-      processBarcodes();
+      lastKnownCodesCount = 0;
+      processBarcodes(false);
     }
 
     function saveSession() {
@@ -640,6 +701,7 @@
 
       localStorage.setItem(LS_RECORDS, JSON.stringify(records));
       document.getElementById('sessionStatusText').textContent = `✅ تم حفظ ${codes.length} سجل حضور محلياً`;
+      playBeep('ok');
       renderMonthly();
       clearInput();
       if (navigator.onLine && syncUrl) {
@@ -712,7 +774,7 @@
       document.getElementById('stBarcode').value = '';
       document.getElementById('stName').value = '';
       renderStudents();
-      processBarcodes();
+      processBarcodes(false);
     }
 
     function deleteStudent(barcode) {
@@ -720,14 +782,14 @@
       students = students.filter(s => s.barcode !== barcode);
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
-      processBarcodes();
+      processBarcodes(false);
     }
 
     function resetDemoStudents() {
       students = [...DEFAULT_STUDENTS];
       localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
       renderStudents();
-      processBarcodes();
+      processBarcodes(false);
       showImportStatus('✅ تم تحميل البيانات التجريبية بنجاح.', true);
     }
 
@@ -757,7 +819,7 @@
           students = imported;
           localStorage.setItem(LS_STUDENTS, JSON.stringify(students));
           renderStudents();
-          processBarcodes();
+          processBarcodes(false);
           showImportStatus(`✅ تم استيراد ${students.length} طالب بنجاح.`, true);
         } catch (err) {
           showImportStatus('❌ خطأ أثناء قراءة الملف: ' + err.message, false);
@@ -841,7 +903,9 @@
                 const existing = parseCodes();
                 if (!existing.includes(code)) {
                   ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + code;
-                  processBarcodes();
+                  const st = students.find(x => x.barcode === code);
+                  playBeep(st ? 'ok' : 'err');
+                  processBarcodes(false);
                 }
               }
             } catch (_) {}
